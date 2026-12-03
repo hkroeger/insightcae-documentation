@@ -145,10 +145,10 @@ Creates a curve in all selected faces along a constant parameter value.
 #### MaxSurfaceCurvature
 
 ```cpp
-MaxSurfaceCurvature( <faceSelection> )
+MaxSurfaceCurvature( <faceSelection> [, <vector:startPoint>] )
 ```
 
-Computes the maximum curvature line on a surface originating from the point of maximum curvature in the selected faces. Returns a compound.
+Traces the ridge line of maximum curvature on each of the selected faces, e.g. the leading edge of an airfoil surface. The trace starts from the point of maximum curvature on the face or, if a start point is given, from the curvature ridge next to the projection of the start point onto the face. It follows the ridge in both directions until it reaches the face boundary or the curvature drops below 5% of the start value. Returns a compound with one edge per face.
 
 #### SingleVertex
 
@@ -163,7 +163,7 @@ Creates a topological vertex at the specified location.
 #### Quad
 
 ```cpp
-Quad( <vector:p0>, <vector:Lx>, <vector:Ly> [, <scalar:thickness>] [, centered | (center [x][y]) ] )
+Quad( <vector:p0>, <vector:Lx>, <vector:Ly> [, <scalar:thickness>] [, centered | center [x][y] ] )
 ```
 
 Creates a quad face. The quad is located at point p0 and direction and edge lengths are defined by the vectors Lx, Ly.
@@ -192,7 +192,7 @@ Creates a circular face. The circle is centered at p0, the axis vector is n and 
 RegPoly( <vector:p0>, <vector:n>, <scalar:ne>, <scalar:a> [, <vector:ez>] )
 ```
 
-Creates a regular polygon. Center of the polygon is at point p0. Normal vector is n. The number of edges is ne. Radius of the outer circle is a. The direction from p0 to the first edge center is ez.
+Creates a regular polygon. Center of the polygon is at point p0. Normal vector is n. The number of edges is ne. The inner radius (distance from p0 to the edge centers, half the width across flats) is a. The direction from p0 to the first edge center is ez.
 
 #### SplineSurface
 
@@ -240,10 +240,10 @@ Creates an airfoil section from the NACA four digit series. The four digit code 
 #### Box
 
 ```cpp
-Box( <vector:p0>, <vector:L1>, <vector:L2>, <vector:L3> [, centered | ( center [x][y][z] ) ] )
+Box( <vector:p0>, <vector:L1>, <vector:L2>, <vector:L3> [, centered | center [x][y][z] ] )
 ```
 
-Creates a box volume. The box is located at point p0 and edge directions and lengths are defined by the vectors L1, L2, L3. By default, p0 is a corner and the other corners are found by translating p0 along combinations of L1, L2, L3. Optionally, the edges are centered around p0. Either all directions (option `centered`) or only selected directions (option `center [x][y][z]` where x,y,z is associated with L1, L2, and L3 respectively).
+Creates a box volume. The box is located at point p0 and edge directions and lengths are defined by the vectors L1, L2, L3. By default, p0 is a corner and the other corners are found by translating p0 along combinations of L1, L2, L3. Optionally, the edges are centered around p0. Either all directions (option `centered`) or only selected directions (option `center [x][y][z]` where x,y,z is associated with L1, L2, and L3 respectively, e.g. `center xy`).
 
 #### Cylinder
 
@@ -346,6 +346,57 @@ Coil( <vector:p0>, <vector:b>, <vector:l>, <scalar:r>, <scalar:d>, <scalar:nv>, 
 ```
 
 Creates the wire path of a coil wound around a rectangular core. The coil is located at p0, the width and direction of the core are given by vector b and its length and direction by vector l. The bending radius of the windings is r (must not exceed half the core width), the wire diameter is d. nv is the number of layers in vertical direction and nr the number of layers in radial direction.
+
+#### SailboatHull
+
+```cpp
+SailboatHull( <scalar:L>, <function:keelHeight>, <function:deckWidth>, <function:deckHeight>,
+              <scalar:bowAngle>, <scalar:transomAngle> )
+```
+
+Creates the solid of a simple sailboat hull, symmetric about the center plane y=0 (x forward, y to starboard, z up, base plane z=0). The deck reaches from x=0 (top of the transom) to x=L (top of the bow). The three shape parameters are 1D functions (e.g. `SplineFunction(...)` or a constant), evaluated at t=0 (stern) ... t=1 (bow):
+
+- `keelHeight`: elevation of the keel line above the base plane,
+- `deckWidth`: full beam of the deck; it has to be zero at t=1,
+- `deckHeight`: elevation of the deck above the base plane.
+
+The cross section consists of a horizontal deck line, a vertical side line and a quarter circle with the half beam as radius, which is tangent to the side line and meets the center plane orthogonally at the keel. If the depth (deck height minus keel height) is less than the half beam, the side line vanishes and the arc becomes a quarter ellipse.
+
+At the bow, the side surfaces of both sides merge into a straight bow line in the center plane, while the bottom and deck surfaces end in a point at its lower and upper end. `bowAngle` is the rake of the bow line against the vertical (positive: top forward). The stern is closed by a planar transom, `transomAngle` is its rake (positive: top aft, negative: reverse transom). The section planes are tilted about the y-axis, blending linearly from the transom angle to the bow angle. An error is raised, if the angles are so large that neighbouring sections would intersect.
+
+| Property | Description |
+|---|---|
+| face sets `deck`, `transom`, `side_starboard`, `side_port`, `bottom_starboard`, `bottom_port` | the hull surfaces, e.g. `hull?faces deck` |
+| points `transom_top`, `transom_bottom`, `bow_top`, `bow_bottom` | ends of the transom and the bow line in the center plane |
+| values `L`, `beam_max`, `bow_line_length` | deck length, maximum beam and length of the bow line |
+
+Example ([download](examples/sailboathull.iscad)):
+
+```cpp
+# Parametric sailboat hull, built with SailboatHull
+# units: m, kg
+
+L = 10;          # length on deck
+
+# the functions are evaluated at t=0 (stern) ... t=1 (bow)
+keel  = SplineFunction(cubic, (0, 0.6) (0.5, 0) (1, 0.4));      # keel line elevation
+beam  = SplineFunction(cubic, (0, 2.4) (0.4, 3) (0.8, 2) (1, 0)); # full deck width (0 at the bow)
+sheer = SplineFunction(cubic, (0, 2.2) (0.5, 2.1) (1, 2.6));    # deck elevation
+
+hull: SailboatHull(L, keel, beam, sheer, 20*deg, 10*deg) 'hull';
+hull -> density = 217.5; # average density: 8.5 t, floats at 0.8 m
+
+# named faces and reference points of the hull
+deck = hull?faces deck;
+transom = hull?faces transom;
+
+forestay = hull@bow_top;
+LOA = hull$L;
+Bmax = hull$beam_max;
+
+# hydrostatics at the design waterline 0.8 m above the base plane
+Hydrostatics(hs, 0.8*EZ, EZ, EX, EZ) << (hull, hull);
+```
 
 ### Construction from Sections and Paths
 
@@ -597,10 +648,11 @@ Creates chamfers at selected edges of a solid. All edges in the selection set ed
 #### Cutaway
 
 ```cpp
-Cutaway( <feature:base>, ( <vector:p0>, <vector:n> ) | ( <datum:plane> [, inverted] ) )
+Cutaway( <feature:base>, <vector:p0>, <vector:n> )
+Cutaway( <feature:base>, <datum:plane> [, inverted] )
 ```
 
-Removes a halfspace from a feature. The halfspace is either specified by a point p0 and the normal vector n or by a datum plane. In the latter case, the removal side of plane can be toggled by giving the option `inverted`.
+Removes a halfspace from a feature. The halfspace is either specified by a point p0 and the normal vector n (first form) or by a datum plane (second form). In the latter case, the removal side of plane can be toggled by giving the option `inverted`.
 
 #### CutUp
 
@@ -704,10 +756,11 @@ Rotates the base feature around vector rot (magnitude gives angle), the axis goe
 #### Place
 
 ```cpp
-Place( <feature:base>, ( <vector:p0>, <vector:ex>, <vector:ez> [, <vector:refpt> ] ) | <feature:other_place> )
+Place( <feature:base>, <vector:p0>, <vector:ex>, <vector:ez> [, <vector:refpt> ] )
+Place( <feature:base>, <feature:other_place> )
 ```
 
-Places the feature base in a new coordinate system. The new origin is at point p0, the new x-axis along vector ex and the new z-direction is ez. Optionally, the point refpt is made coincident with p0 instead of the origin. Alternatively, the placement is copied from another Place-feature other_place.
+Places the feature base in a new coordinate system. The new origin is at point p0, the new x-axis along vector ex and the new z-direction is ez. Optionally, the point refpt is made coincident with p0 instead of the origin. With the second form, the placement is copied from another Place-feature other_place.
 
 #### RefPlace
 
@@ -770,10 +823,11 @@ Copies the base feature into a linear pattern. The copies of the base feature ar
 #### CircularPattern
 
 ```cpp
-CircularPattern( <feature:base>, ( <vector:p0>, <vector:deltaphi>, <scalar:n> [, centered] [, not '<i>,<j>,...'] ) | <feature:other_pattern> )
+CircularPattern( <feature:base>, <vector:p0>, <vector:deltaphi>, <scalar:n> [, centered] [, not '<i>,<j>,...'] )
+CircularPattern( <feature:base>, <feature:other_pattern> )
 ```
 
-Copies the base feature into a circular pattern. The copies are rotated around the axis which goes through the point p0 and has the direction of deltaphi. The angular step between successive copies is given by the length of deltaphi and the number of copies is n. If the keyword `centered` is given, the pattern is created symmetrically in both directions of rotation (the total number of elements is kept). With `not` followed by a comma separated list of (one-based) instance numbers, single instances can be omitted. Alternatively, the settings can be copied from an existing CircularPattern-feature other_pattern.
+Copies the base feature into a circular pattern. The copies are rotated around the axis which goes through the point p0 and has the direction of deltaphi. The angular step between successive copies is given by the length of deltaphi and the number of copies is n. If the keyword `centered` is given, the pattern is created symmetrically in both directions of rotation (the total number of elements is kept). With `not` followed by a comma separated list of (one-based) instance numbers, single instances can be omitted. With the second form, the settings are copied from an existing CircularPattern-feature other_pattern.
 
 #### CurvePattern
 
@@ -922,6 +976,8 @@ gmsh("c.med") << c
 gmshExtrusion( <path:outputfile> ) << <feature>
   L = ( <scalar:Lmax> <scalar:Lmin> ) h = <scalar:h> nLayers = <scalar:n>
   [linear]
+  [grading = <scalar:g>]
+  [noRecombine]
   [vertexGroups( ... )]
   [edgeGroups( ... )]
   [baseFaceGroups( ... )]
@@ -932,7 +988,7 @@ gmshExtrusion( <path:outputfile> ) << <feature>
 ;
 ```
 
-Creates a 2D mesh of a planar (sheet) feature using Gmsh and extrudes it in normal direction by the height h with nLayers element layers. Faces on the base and top side of the extrusion are named with `baseFaceGroups` and `topFaceGroups`; edge groups name the lateral faces generated from the edges. The other options are as for `gmsh`.
+Creates a 2D mesh of a planar (sheet) feature using Gmsh and extrudes it in normal direction by the height h with nLayers element layers. Faces on the base and top side of the extrusion are named with `baseFaceGroups` and `topFaceGroups`; edge groups name the lateral faces generated from the edges. `grading` is the ratio of the last to the first layer height in extrusion direction (default 1, i.e. uniform layers). By default, the triangles of the base mesh are recombined into quads, which gives hexahedra; `noRecombine` keeps the triangles, which gives prisms. A group in `baseFaceGroups` can be followed by the keyword `transfinite` (`baseFaceGroups( name = <faces> [@ <size>] transfinite )`); its faces are then meshed as transfinite (structured) surfaces. Gmsh requires each such face to have 3 or 4 corners and matching numbers of nodes on opposite edges. The other options are as for `gmsh`.
 
 #### frame
 
@@ -984,9 +1040,13 @@ Computes the properties of the feature: mass (using the density assigned to the 
 
 ```cpp
 Hydrostatics( <identifier:name>, <vector:psurf>, <vector:nsurf>, <vector:elong>, <vector:evert> ) << ( <feature:hull>, <feature:ship> );
+Hydrostatics( <identifier:name>, <vector:psurf>, <vector:nsurf>, <vector:elong>, <vector:evert> ) << ( <feature:hull>, <scalar:mass>, <vector:CoG> );
+Hydrostatics( <identifier:name>, <vector:psurf>, <vector:nsurf>, <vector:elong>, <vector:evert> ) << ( <feature:hull>, <vector:CoG> [, density <scalar:rho>] );
 ```
 
-Computes the hydrostatic properties of a floating body. The water surface is defined by point psurf and normal nsurf, elong is the longitudinal and evert the vertical direction of the ship. The hull volume feature is cut at the water surface to obtain the displaced volume; the mass and center of gravity are taken from the ship feature (assembly). Results are displaced volume, center of buoyancy, center of gravity, metacentre and the principal moments of inertia of the waterplane area.
+Computes the hydrostatic properties of a floating body. The water surface is defined by point psurf and normal nsurf, elong is the longitudinal and evert the vertical direction of the ship. The hull volume feature is cut at the water surface to obtain the displaced volume; the mass and center of gravity are taken from the ship feature (assembly), or, in the second form, given directly. In the third form, only the center of gravity is given and the mass is set to the displaced volume times the water density rho (floating equilibrium; default 1000, i.e. kg/m^3 for a model in meters, use e.g. `density 1e-6` for kg and mm). Results are displaced volume, center of buoyancy, center of gravity, metacentre and the principal moments of inertia of the waterplane area.
+
+The hull can also be a triangulated surface (`STL`). The properties are then evaluated from surface integrals over the triangulation, which needs to be the closed boundary of the floating volume: separate surface pieces which intersect each other or are nested (except cavities with inverted orientation) result in an error.
 
 #### BOM
 
