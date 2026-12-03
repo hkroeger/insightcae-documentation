@@ -1,0 +1,23 @@
+# Parametric sailboat hull, built with SailboatHull
+# units: m, kg
+
+L = 10;          # length on deck
+
+# the functions are evaluated at t=0 (stern) ... t=1 (bow)
+keel  = SplineFunction(cubic, (0, 0.6) (0.5, 0) (1, 0.4));      # keel line elevation
+beam  = SplineFunction(cubic, (0, 2.4) (0.4, 3) (0.8, 2) (1, 0)); # full deck width (0 at the bow)
+sheer = SplineFunction(cubic, (0, 2.2) (0.5, 2.1) (1, 2.6));    # deck elevation
+
+hull: SailboatHull(L, keel, beam, sheer, 20*deg, 10*deg) 'hull';
+hull -> density = 217.5; # average density: 8.5 t, floats at 0.8 m
+
+# named faces and reference points of the hull
+deck = hull?faces deck;
+transom = hull?faces transom;
+
+forestay = hull@bow_top;
+LOA = hull$L;
+Bmax = hull$beam_max;
+
+# hydrostatics at the design waterline 0.8 m above the base plane
+Hydrostatics(hs, 0.8*EZ, EZ, EX, EZ) << (hull, hull);
