@@ -737,6 +737,48 @@ The state can be queried without throwing:
 | `error()` | non-blocking; the stored exception, if failed, null otherwise |
 | `isDefined()` | true, if a computation or a value has been assigned |
 
+#### Building Up a Value in Several Steps
+
+A computed value cannot be modified afterwards. A quantity that is built up in several steps, e.g. a list that is appended to in the base class constructor and again in the constructors of derived classes, is therefore expressed as a chain of quantities: each step reassigns the member with a new quantity, which reads the previous one and extends a copy of it.
+
+```cpp
+// base class
+Supplemented<std::vector<Item> > items_;
+
+Base::Base(...)
+{
+    items_ = deferred("items", [this]()
+    {
+        std::vector<Item> v;
+        // ... base entries
+        return v;
+    });
+}
+
+// derived class
+Derived::Derived(...)
+    : Base(...)
+{
+    items_ = deferred("items (Derived)", [this, prev=items_]()
+    {
+        auto v = prev.get();   // copy of the previous stage
+        v.push_back(...);      // may use derived members and other deferred quantities
+        return v;
+    });
+}
+```
+
+Notes:
+
+* Capture the previous handle by value (`prev=items_`). Reading `items_` through `this` inside the lambda would access the new quantity itself and fail with a "cyclic dependency detected" error.
+* Give each step its own name. Then progress output and error messages identify the step. If a step fails, all later steps fail as dependency failures, and `rootQuantity()` names the step in which the error occurred.
+* All intermediate stages remain registered: `launchAll()` computes them, and each one keeps its own copy of the list. For large lists, use cheap-to-copy elements such as `std::shared_ptr<const Item>`.
+* The previous stage is only accessible as `const T&`, so its elements are copied. Move-only element types cannot be used in such a chain.
+* The steps are computed one after the other, but in parallel to all quantities not depending on the list.
+* All steps have to be set up in the constructors. A virtual "add entries" hook cannot be used, since virtual functions are not dispatched to derived classes during construction.
+
+If the number of entries contributed by each class is known in the constructor, a plain `std::vector<Supplemented<Item> >` member, to which each constructor appends `deferred()` handles, is an alternative: all entries are computed in parallel, nothing is copied, and a failure affects only the single entry (see the `geomBBs` example above).
+
 #### Driving the Computation
 
 The `supplementedInputDataBase` provides these functions to run all registered computations:
@@ -943,3 +985,375 @@ VectorIn<BeamLocal> Fbeam = globalToBeam(F);
 The tagged types are currently not wrapped for Python.
 
 ## Creating Custom OpenFOAM Analyses
+
+## Testing
+
+Tests are built with `-DINSIGHT_BUILD_TESTS=ON` and run with `ctest` in the build directory. Unit and integration tests are in `test/unit/` and `test/integration/`. This section describes the tests of the analyses, which are generated from *feature manifests*.
+
+### Analysis Feature Tests
+
+Analyses have many optional features: switches, selections and arrays in their PDL parameters. These features can interfere with each other, and it is impossible to test all combinations. A *feature manifest* lists, per analysis, the features to vary, the values to test, and the combinations that are invalid or need closer coverage. From it:
+
+* the **gate test** `analysis_feature_manifests` checks that every analysis is covered and that no new switch is left unclassified (no OpenFOAM needed, takes seconds);
+* `isAnalysisFeatureManifest configs` generates a **pairwise covering array** (every feasible pair of feature values appears in at least one configuration), stored in `<Name>.configs` next to the manifest;
+* each configuration becomes a **ctest** (once per OpenFOAM version for OpenFOAM analyses). It runs the analysis with `run/preprocessonly` (mesh and case setup, no solver run), then `<solver> -dry-run` (one time step, where supported), and fails on messages about ignored configuration (unknown function objects, libraries that could not be loaded, ...).
+
+Two opt-in kinds of full runs come from the same `.configs` file:
+
+* **smoke tests** (`-DINSIGHT_TEST_ANALYSIS_SMOKE=ON`, label `analysis-smoke`): solver, evaluation and report on the coarse base case. The `smoke` overrides of the manifest shorten the run; OpenFOAM analyses inherit `run/limitTimeSteps=20` from the `OpenFOAMAnalysis` manifest. The configurations are:
+    * `smk01` "default": the base parameter set;
+    * `smk02` "all on": all bools true, all arrays at their largest listed size (values that are part of an `exclude` rule are changed back);
+    * one full run per `regression` rule;
+    * fragments (see below): one full run per value the fragment adds.
+
+    `evlNN` configurations vary the `scope=eval` features pairwise. They copy the case of `smk01` (ctest fixture) and run the analysis with `run/evaluateonly`, so the solver doesn't run again. Analyses without `run/evaluateonly` are run completely.
+* **reference tests** (`-DINSIGHT_TEST_ANALYSIS_REFERENCE=ON`, label `analysis-reference`): validated configurations (`reference`) with their own parameter set. They run completely and compare scalar results with the `expect` lines. A table of expected and actual values is printed.
+
+Each full run saves `results.isr` in its work directory and, if `pdflatex` is available, generates `report.pdf` (`INSIGHT_TEST_SKIP_REPORT=1` skips it). A full run fails if the analysis throws, returns an empty result set, or the report generation fails. The timeouts are set by the CMake variables `INSIGHT_TEST_ANALYSIS_SMOKE_TIMEOUT` and `INSIGHT_TEST_ANALYSIS_REFERENCE_TIMEOUT`.
+
+The sources of the tool and of the test generation are in `test/analyses/`.
+
+#### Manifest Directories
+
+The manifests are not collected in one place. Each module keeps the manifests of its own analyses in a *manifest directory*, usually `test/features` below the module source directory, and registers it in its `CMakeLists.txt`:
+
+```cmake
+insight_register_analysis_manifests(<module> test/features [REQUIRES_MODULES <m>...])
+```
+
+`<module>` is the name of the module library as it appears in the `library` line of the manifests (the label of its `.module` file, e.g. `genericmodules`). The directories registered in the InsightCAE sources are currently:
+
+| Module | Manifest directory | Contents |
+|---|---|---|
+| `toolkit` | `src/toolkit/openfoam/test/features` | abstract manifest `OpenFOAMAnalysis`, inherited by all OpenFOAM analyses |
+| `genericmodules` | `src/modules/generic/test/features` | "Numerical Wind Tunnel" |
+| `testcases` | `src/modules/testcases/test/features` | "Parallel Efficiency" |
+| `dummies` | `src/addons/insight-dummies/test/features` | add-on example: "Dummy Analysis" and a fragment for "Numerical Wind Tunnel" |
+| `fmu` | `src/addons/insight-fmu/test/features` | add-on insight-fmu |
+
+`isAnalysisFeatureManifest` (built into `<build>/bin` with the tests) knows nothing about this list. Every call gets the registered directories as options `--dir <module>=<directory>`, because a manifest refers to manifests in other directories: `inherits OpenFOAMAnalysis` is resolved in the toolkit directory, and fragments of add-ons are found in the add-on directories. `check` additionally needs all of them to decide whether every loaded module is covered.
+
+Rules for the `--dir` options of a manual call:
+
+* For `list`, `generate`, `update`, `configs` and `run` of an OpenFOAM analysis: the directory of the analysis' module and the toolkit directory; plus the directories of all configured add-ons that extend this analysis (otherwise their fragments are ignored).
+* For `check`: all registered directories. Restrict the loaded modules with `INSIGHT_FILTERMODULES` to the ones you pass, otherwise `check` reports the other loaded modules as not covered.
+
+The easiest way to get the exact command line of your build is to let ctest print it:
+
+```bash
+cd <build>
+ctest -V -N -R '^analysis_feature_manifests$'
+```
+
+In the examples below, the source tree is in `$SRC`, and the directories are kept in a shell variable:
+
+```bash
+SRC=~/insight            # InsightCAE source tree
+DIRS="--dir toolkit=$SRC/src/toolkit/openfoam/test/features
+      --dir genericmodules=$SRC/src/modules/generic/test/features"
+export INSIGHT_FILTERMODULES=genericmodules
+```
+
+#### Example: Setting Up the Tests of "Numerical Wind Tunnel"
+
+This walks through the creation of `src/modules/generic/test/features/NumericalWindTunnel.features`, as it is in the sources.
+
+**1. Register the directory.** Add the following line to `src/modules/generic/CMakeLists.txt`:
+
+```cmake
+insight_register_analysis_manifests(genericmodules test/features)
+```
+
+As long as the directory doesn't contain a manifest for an analysis of the module, list the analysis in `test/features/NOT_YET_COVERED`, one per line, with a reason:
+
+```
+"Internal Pressure Loss"   needs a base with inlet/outlet geometry pieces; manifest pending
+```
+
+The gate test fails for analyses that are neither covered nor listed there.
+
+**2. Look at the features.** `list` shows all switches of the analysis with their values, defaults, and the condition under which they are active:
+
+```bash
+isAnalysisFeatureManifest $DIRS list "Numerical Wind Tunnel"
+```
+```
+feature eval/allForces/includeBottomWall [bool] values: false true default: false
+feature fluid/turbulenceModel [selectablesubset] values: LEMOSHybrid LRR ... realizableKE default: kOmegaSST
+feature geometry/objects [labeledarray] values: #0 #1 #2 default: #1
+feature geometry/verticalPlacement [selectablesubset] values: atHeight centered onCeiling onFloor default: onFloor
+feature geometry/verticalPlacement/atHeight/height [selectablesubset] values: absolute relativeToDomain default: relativeToDomain if: geometry/verticalPlacement=atHeight
+feature mesh/refinementZones [array] values: #0 #1 #2 default: #0
+feature mesh/refinementZones/0/geometry [selectablesubset] values: box box_centered default: box_centered if: mesh/refinementZones=#1|#2
+...
+feature run/evaluateonly [bool] values: false true default: false
+```
+
+**3. Generate a skeleton.**
+
+```bash
+cd $SRC/src/modules/generic/test/features
+isAnalysisFeatureManifest $DIRS generate "Numerical Wind Tunnel" -o NumericalWindTunnel.features
+```
+
+The skeleton lists every switch with all its values. The `library` line is filled in from the loaded modules, and OpenFOAM analyses get `inherits OpenFOAMAnalysis` (the switches of `OpenFOAMAnalysis`, such as `run/np`, are classified there, so they are not repeated). Inputs without a usable default are listed as a comment:
+
+```
+analysis "Numerical Wind Tunnel"
+library  genericmodules
+inherits OpenFOAMAnalysis
+
+# necessary inputs without a usable default: provide them in a base parameter set
+#   geometry/objects/0 [cadgeometry]
+# base NumericalWindTunnel.base.ist
+
+feature eval/allForces/includeBottomWall false true   # [bool] default=false
+...
+feature fluid/turbulenceModel LEMOSHybrid LRR LaheyKEpsilon Smagorinsky SpalartAllmaras WALE ...   # [selectablesubset] default=kOmegaSST
+feature fluid/turbulenceModel/kOmegaSST/freeSurfaceProductionDamping enabled none   # [selectablesubset] default=none
+...
+feature geometry/objects #0 #1 #2   # [labeledarray] default=#1
+feature mesh/refinementZones #0 #1 #2   # [array] default=#0
+...
+```
+
+**4. Create the base parameter set.** Each configuration is applied on top of a base parameter set. It must provide the necessary inputs (here the geometry) and should make the case as small as possible, because there are many configurations. It only needs the deviations from the defaults. You can write it by hand, or save a parameter set from the workbench and delete everything that you didn't change. `NumericalWindTunnel.base.ist` uses a 1 m sphere (`sphere.stl` in the same directory) on a very coarse mesh:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+	<subset name="geometry">
+		<labeledarray name="objects" labelPattern="object%d">
+			<cadgeometry name="object0" fileName="sphere.stl" source="file"/>
+		</labeledarray>
+	</subset>
+	<double name="geometryscale" value="1"/>
+	<subset name="mesh">
+		<int name="nx" value="5"/>
+		<int name="boxlevel" value="0"/>
+		<int name="rearlevel" value="0"/>
+		<int name="lmsurf" value="1"/>
+		<int name="lxsurf" value="1"/>
+		<int name="nlayer" value="0"/>
+	</subset>
+	<subset name="run">
+		<int name="np" value="1"/>
+	</subset>
+	<analysis name="Numerical Wind Tunnel"/>
+</root>
+```
+
+The file name in the `base` line is relative to the manifest. File names inside the base parameter set (like `sphere.stl`) are relative to the `.ist` file, as usual for parameter sets.
+
+**5. Edit the manifest.** Classify each switch and add the rules for interfering features. The result:
+
+```
+analysis "Numerical Wind Tunnel"
+library  genericmodules
+inherits OpenFOAMAnalysis
+base     NumericalWindTunnel.base.ist     # 1 m sphere, very coarse mesh
+
+feature geometry/objects                           "#1" "#2"  restrict="at least one object is needed"
+feature geometry/verticalPlacement                 atHeight centered onCeiling onFloor
+feature geometry/verticalPlacement/atHeight/height absolute relativeToDomain
+
+feature mesh/longitudinalSymmetry                  false true
+feature mesh/refinementZones                       "#0" "#1"  restrict="one zone exercises the zone code"
+feature mesh/refinementZones/0/geometry            box box_centered
+value   mesh/nlayer                                0 2
+
+feature operation/inflow                           cyclicBC homogeneousInflow
+feature operation/boundaryConditions/bottomWall    fixedBottomWall movingBottomWall bottomSymmetryPlane
+feature operation/boundaryConditions/sides         fixedSideWalls sideSymmetryPlane sideOutlet
+feature operation/boundaryConditions/topWall       fixedTopWall movingTopWall topSymmetryPlane
+
+# factory-backed: representatives only, all models are covered by the case element tests
+feature fluid/turbulenceModel                      kOmegaSST realizableKE SpalartAllmaras  open
+ignore  fluid/turbulenceModel/*/freeSurfaceProductionDamping  reason="only relevant for VOF"
+
+feature eval/allForces/includeBottomWall           false true                  scope=eval
+feature eval/allForces/includeTopWall              false true                  scope=eval
+feature eval/evaluateMeanResistance                false true                  scope=eval
+feature eval/referenceAreaProjectionDirection      frontal lateral vertical    scope=eval
+
+interact mesh/longitudinalSymmetry operation/boundaryConditions/sides geometry/verticalPlacement
+```
+
+What was changed compared to the skeleton:
+
+* `geometry/objects`: `#0` (no object) makes no sense, so it is removed. A closed feature must list all its values, so the omission needs `restrict="<reason>"`.
+* `mesh/refinementZones`: one zone is enough to exercise the code of the zones; `#2` would only double the effort.
+* `fluid/turbulenceModel` is a selection filled from a factory (all registered turbulence models). It is marked `open`, and only three representatives are tested. The models themselves are tested by the case element tests. The `freeSurfaceProductionDamping` switches below the models are not relevant for this analysis and are ignored with one glob.
+* `mesh/nlayer` is not a switch, but the layer generation is a separate code path, so it is varied as a `value`.
+* The `eval/...` features only affect the evaluation: `scope=eval` takes them out of the setup tests and into the `evlNN` tests.
+* The longitudinal symmetry plane, the side boundary conditions and the vertical placement act on the same patches, so all their combinations are covered (`interact`), not only the pairs.
+* `base` refers to the base parameter set from step 4.
+
+If a combination of values is invalid, add an `exclude` rule, e.g. `exclude mesh/longitudinalSymmetry=true operation/boundaryConditions/sides=sideOutlet reason="..."`. The generator never combines these values, and one negative test (`negNN`) checks that the analysis rejects the combination with an error. A configuration that broke once can be pinned with `regression "<name>" <path=value>...`.
+
+**6. Check the manifest and generate the configurations.**
+
+```bash
+isAnalysisFeatureManifest $DIRS configs NumericalWindTunnel.features            # print only
+isAnalysisFeatureManifest $DIRS configs NumericalWindTunnel.features --write    # writes NumericalWindTunnel.configs
+```
+
+The header of the written file shows the size of the problem:
+
+```
+# factors: 14, required tuples: 550, configurations: 38
+analysis "Numerical Wind Tunnel"
+openfoam yes
+modules genericmodules
+config cfg01 positive "" fluid/turbulenceModel=SpalartAllmaras geometry/objects=#1 ...
+...
+config smk01 smoke default
+config smk02 smoke "all on" geometry/objects=#2 mesh/longitudinalSymmetry=true mesh/refinementZones=#1 mesh/refinementZones/0/geometry=box
+config evl01 eval "" eval/allForces/includeBottomWall=false ... eval/referenceAreaProjectionDirection=vertical
+...
+```
+
+Commit the manifest, the base parameter set, its input files and the `.configs` file. Errors in the manifest (unknown paths, missing values of closed features, unclassified switches, ...) are reported with file and line.
+
+**7. Run the tests.** CMake reconfigures automatically when a manifest or a `.configs` file changes:
+
+```bash
+cd <build>
+ninja                                        # or make
+ctest -R analysis_feature_manifests          # gate test
+ctest -R analysis_NumericalWindTunnel -j8    # 38 configurations per OpenFOAM version
+```
+
+A single configuration can also be run directly. The work directory keeps the case and contains `configuration.ist`, the complete parameter set of the configuration, so a failing configuration can be rerun and debugged with `analyze`:
+
+```bash
+isAnalysisFeatureManifest $DIRS run \
+    $SRC/src/modules/generic/test/features/NumericalWindTunnel.features cfg07 \
+    --ofe OFesi2112 --workdir /tmp/nwt_cfg07
+cd /tmp/nwt_cfg07 && analyze configuration.ist
+```
+
+Exit code 0 means passed, 77 skipped (e.g. the OpenFOAM version is too old for a `requires` line), anything else failed.
+
+**8. Smoke and reference runs (optional).** The smoke configurations are already in the `.configs` file. To run them:
+
+```bash
+cmake -DINSIGHT_TEST_ANALYSIS_SMOKE=ON -DINSIGHT_TEST_ANALYSIS_REFERENCE=ON .
+ctest -L analysis-smoke -R NumericalWindTunnel -j8
+```
+
+A reference run needs a `reference` and at least one `expect` line. "Numerical Wind Tunnel" computes the drag of a sphere on a finer mesh (`NumericalWindTunnel.reference.ist`, with `sphere_fine.stl`) on 4 cores:
+
+```
+reference "sphere drag" base=NumericalWindTunnel.reference.ist geometry/verticalPlacement=centered operation/boundaryConditions/bottomWall=fixedBottomWall run/np=4
+expect    "sphere drag" forcesAllObjects/cr  0.144  tol=0.1
+```
+
+The result path is the path of the scalar result element in the result set (subsections separated by `/`). The expected value 0.144 is a regression baseline of this setup on OFesi2112, not the experiment: a fully turbulent steady RANS has no laminar separation and behaves like the supercritical regime (measured c<sub>D</sub> = 0.1...0.2), not like the subcritical one (0.47). After changing the manifest, regenerate the `.configs` file (`configs --write`), then:
+
+```bash
+ctest -L analysis-reference -R NumericalWindTunnel -V
+```
+
+#### Changing an Analysis
+
+When you add or change a switch in a PDL, the gate test `ctest -R analysis_feature_manifests` fails and prints the line to add. Then:
+
+```bash
+isAnalysisFeatureManifest $DIRS update path/to/X.features --in-place   # adds "# NEW" lines, marks STALE entries
+# edit: keep as feature / turn into ignore, maybe add exclude/interact rules,
+#       remove the NEW markers
+isAnalysisFeatureManifest $DIRS configs path/to/X.features --write     # regenerates X.configs
+```
+
+Commit the manifest and the `.configs` file together with the code change.
+
+#### Add-ons
+
+An add-on registers its manifest directory like a module. If the add-on is not configured, it registers nothing, so its manifests and tests don't exist. A configured add-on adds its tests (label `addon-<name>`), also from `INSIGHT_ADDON_DIRECTORIES`. Tests run with `INSIGHT_FILTERMODULES=<module> <required modules>`.
+
+An add-on that extends a core analysis, for example by registering an additional turbulence model, doesn't edit the core manifest. It ships a *fragment* in its own manifest directory instead. Example `src/addons/insight-dummies/test/features/NumericalWindTunnel.dummies.features`:
+
+```
+extend   "Numerical Wind Tunnel"
+library  dummies
+feature  fluid/turbulenceModel  kEpsilon        # adds a value to an open feature
+interact fluid/turbulenceModel operation/inflow
+```
+
+A fragment gets its own `<Analysis>.<addon>.configs`. These configurations only cover the combinations that involve the values the fragment adds, plus the 3-way and larger combinations of its `interact` rules. All other combinations are already covered by the analysis' own configurations, which stay the same whether or not the add-on is present. The gate test also runs with only the core modules loaded (`analysis_feature_manifests_core`).
+
+To work on a fragment manually, `$DIRS` must also contain the add-on directory and the analysis' module directory:
+
+```bash
+DIRS="$DIRS --dir dummies=$SRC/src/addons/insight-dummies/test/features"
+export INSIGHT_FILTERMODULES="genericmodules dummies"
+isAnalysisFeatureManifest $DIRS configs \
+    $SRC/src/addons/insight-dummies/test/features/NumericalWindTunnel.dummies.features --write
+```
+
+#### Paths
+
+Paths are parameter paths with two extensions:
+
+* below a selectable subset, the next segment is the **key of the alternative**: `geometry/verticalPlacement/atHeight/height`;
+* below an array, the next segment is the **element index**: `mesh/refinementZones/0/geometry`.
+
+A feature below an alternative or array element is only active when its parent has a matching value. The generator handles this automatically, so you don't write constraints for it. Array features take the values `#0 #1 #2` (number of elements). New elements are copies of the last existing one, so the geometry inputs from the base stay valid.
+
+#### Manifest Format
+
+One directive per line. `#` followed by a space starts a comment. Tokens with spaces are double-quoted.
+
+| Directive | Meaning |
+|---|---|
+| `analysis "<Name>"` | manifest of an analysis (type name as in `analyze --list-analyses`) |
+| `abstract <Name>` | shared manifest, used through `inherits` (e.g. `OpenFOAMAnalysis`) |
+| `extend "<Name>"` | fragment of another module for an analysis (see add-ons) |
+| `library <module>` | module providing the analysis (label of its `.module` file); checked |
+| `inherits <Name>...` | merge abstract manifests; lines of the inheriting manifest override them per path |
+| `base <file>.ist` | parameter set applied before each configuration; only deviations from the defaults are needed. Must provide necessary inputs such as geometry, and should make the case small |
+| `requires ofversion>=655 exe=<prog> module=<m>` | precondition; if it is not met, the test is skipped |
+| `seed <n>` | seed of the covering array generator (default 1) |
+| `feature <path> <values...> [open] [restrict="..."] [scope=mesh\|case\|eval]` | switch to vary |
+| `value <path> <values...>` | non-switch parameter with representative values (e.g. `mesh/nlayer 0 2`) |
+| `ignore <glob...> [reason="..."]` | not varied (`*` matches any characters, including `/`) |
+| `exclude <path=v[\|v]>... reason="..."` | invalid combination: never generated; one negative test checks that the analysis rejects it with an error |
+| `interact <path>...` | coupled features: all combinations are covered (all triples above 64 combinations) |
+| `regression "<name>" <path=v>...` | fixed configuration, always tested |
+| `check script=<file> [scope=case\|eval]` | extra check: `bash <file> <workdir> "<assignments>"`; 0 = ok, 77 = skip. `scope=case` (default) runs after the case setup tests, `scope=eval` after the full runs (smoke, eval, reference) |
+| `smoke <path=value>...` | overrides for the smoke and eval runs, to keep them short (derived manifests override inherited lines per path) |
+| `reference "<name>" [base=<file>.ist] [<path=value>...]` | validated configuration for a reference test; without `base`, the manifest's base is used. Analysis manifests only |
+| `expect "<reference>" <result path> <value> [tol=<rel>] [abs=<abs>]` | expected scalar result (path as in the result set, e.g. `forcesAllObjects/cr`); passes if within one of the tolerances. Each reference needs at least one |
+
+Rules for features:
+
+* A closed feature (bool, selection, subset, array) lists **all** its values, unless `restrict="<reason>"` explains the omission.
+* `open` marks factory-backed selections, such as turbulence models. Only the listed representatives are tested, and values that are not available (module not loaded) are skipped with a warning. Coverage of all factory entries is the job of the case element tests.
+* `scope=eval`: the feature only affects the evaluation. It is not varied in the case setup tests. (`scope=mesh` is accepted for documentation and currently treated like `case`.)
+* Every reachable switch must be classified as `feature`, `value` or `ignore`. Switches below unlisted alternatives (or below ignored parents) are unreachable and need no line.
+
+#### Commands of isAnalysisFeatureManifest
+
+All commands take the `--dir <module>=<directory>` options first (see above); `-v` prints more details.
+
+| Command | Purpose |
+|---|---|
+| `list <analysis>` | all features and parameters with their values, defaults and activation conditions |
+| `generate <analysis> [--library <m>] [--inherits <name>]... [-o <file>]` | manifest skeleton with every switch and all its values |
+| `update <manifest> [--in-place]` | adds `# NEW` lines for unclassified switches, marks `STALE` entries |
+| `check [--tree-root <dir>] [--no-configs]` | checks all manifests of the given directories, coverage of all loaded analyses, and whether the `.configs` files are up to date. With `--tree-root <build>`, modules that are not part of this build tree (e.g. installed elsewhere) are not reported |
+| `configs <manifest> [--write]` | generates the test configurations (prints them, or writes `<manifest>.configs`) |
+| `run <manifest> <id> [--ofe <name>] [--workdir <dir>] [--case-from <dir>]` | runs one configuration; exit code 77 = skipped. `--case-from` is the case evaluated by `evlNN` configurations (the work directory of `smk01`) |
+
+#### Notes
+
+* OpenFOAM analyses that override `operator()` and ignore `run/preprocessonly` (e.g. "Parallel Efficiency") run completely in the configuration tests, so their base parameter set must keep them tiny.
+* `run/limitTimeSteps` (hidden parameter of all OpenFOAM analyses) sets `endTime` to `startTime + n·deltaT` and makes the solver write the last time step. Analyses with their own solver loop may ignore it.
+* OpenMPI binds the processes of concurrent tests to the same cores. The tests therefore pass `INSIGHT_TEST_MPIRUN_ARGS` (default `--bind-to none`) via `INSIGHT_ADDITIONAL_MPIRUN_ARGS`, and a configuration with `run/np=N` reserves N ctest processors.
+
+#### ctest Labels and Test Names
+
+Labels: `analysis-manifest` (gate tests), `analysis-config` (case setup tests), `analysis-smoke`, `analysis-reference`, `module-<module>`, `addon-<name>`, `openfoam`. Example: `ctest -L module-genericmodules -j8`.
+
+Test names: `analysis_<manifest>_<id>[_<OpenFOAM version>]`, where the id tells the kind: `cfgNN` (pairwise), `negNN` (excluded combination, must be rejected), `regNN` (regression), `smkNN` (smoke), `evlNN` (evaluation features), `refNN` (reference).
