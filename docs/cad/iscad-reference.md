@@ -549,6 +549,18 @@ STL( <path:filename> [, <feature:other transform feature> ] )
 
 Imports a triangulated surface for display. The result can only be used for display, no operations can be performed on it. Transformations can be reused from other transform features: the name of another transformed feature can be provided optionally.
 
+#### OpenFOAMPatches
+
+```cpp
+OpenFOAMPatches( <path:case or polyMesh directory> [, <string:patch name regex>, ... ] [, region <string:region name>] [, time <string:time directory>] [, <feature:other transform feature> ] )
+```
+
+Reads boundary patches directly from an OpenFOAM polyMesh (ascii or binary, optionally gzipped; no OpenFOAM installation required) and provides them as a triangulated surface. It can be used wherever an `STL` feature is accepted (e.g. as hull in `Hydrostatics`). All patches whose names match any of the given regular expressions are read; without an expression, all patches are read. The path is either the case directory (the mesh is then read from `<time>[/<region>]/polyMesh`, time defaults to `constant`) or a polyMesh directory. Each selected patch is also available separately as a subshape named like the patch, itself an `OpenFOAMPatches` feature (e.g. `hull.deck`; patch names which are no valid ISCAD identifiers can't be accessed this way). The result is cached; the cache entry is invalidated when the mesh files change.
+
+```cpp
+hull = OpenFOAMPatches("/path/to/case", 'hull.*', 'deck');
+```
+
 #### FreeCADModel
 
 ```cpp
@@ -1027,6 +1039,36 @@ Diameter( <identifier:name>, points <vector:p1>, <vector:p2>, <vector:p3> );
 ```
 
 Measures the diameter of a circle, defined either by a circular edge, by a center point, the normal vector and a point on the curve, or by three points on the curve.
+
+#### MaxRadius
+
+```cpp
+MaxRadius( <identifier:name>, <vector:p0>, <vector:axis> [, accuracy <scalar:relacc>] ) << <feature>;
+```
+
+Computes the maximum distance of the feature's geometry from the axis through point p0 in direction axis. Works on any feature. Discrete features (`STL`, `OpenFOAMPatches`) are evaluated at their mesh points. BRep features are sampled at the nodes of their triangulation, their vertices and discretized edges, with a deflection of relacc times the bounding box size (default 1e-3); the result is therefore approximate within this deflection.
+
+#### PlaneDistanceRange
+
+```cpp
+PlaneDistanceRange( <identifier:name>, <vector:p0>, <vector:n> [, accuracy <scalar:relacc>] ) << <feature>;
+```
+
+Computes the minimum and maximum signed distance of the feature's geometry from the plane through p0 with normal n (positive on the side the normal points to). Works on any feature; the geometry is sampled as for `MaxRadius`.
+
+#### FaceSizeStatistics
+
+```cpp
+FaceSizeStatistics( <identifier:name> ) << <feature>;
+```
+
+Computes the number, mean, minimum, maximum and median of the face sizes of a discrete feature. The size of a face is sqrt(face area). For `OpenFOAMPatches` features (and their patch subshapes), the original mesh faces are evaluated; for other discrete features (e.g. `STL`, or a transformed `OpenFOAMPatches`), the triangles. BRep features are rejected.
+
+```cpp
+p = OpenFOAMPatches("/path/to/case", 'rotor', 'stator');
+MaxRadius(rstat, O, EZ) << p.stator;
+FaceSizeStatistics(frot) << p.rotor;
+```
 
 #### SolidProperties
 
