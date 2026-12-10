@@ -127,5 +127,5 @@ The related analysis *Internal Pressure Loss Characteristic Map* repeats this ca
 - [Console Execution: analyze](analyze.md): running analyses in batch mode
 - [Working with Result Sets](result-sets.md): viewing, rendering, filtering and comparing results
 - [OpenFOAM-based Simulation Apps](openfoam-apps.md): restarts, cleaning, evaluation only, inspecting running cases
-- [OpenFOAM Support Tools](openfoam-tools.md): `isofCaseBuilder`, `isofExecutionManager`, `isofPlotTabular`, `isofCleanCase`
+- [OpenFOAM Support Tools](openfoam-tools.md): `isofCaseBuilder`, `isofExecutionManager`, `isofPlotTabular`, `isofCleanCase`, `isofManageFunctionObject`, `isofParseSolverLog`, `isofRenamePatches`, `isofVTKToField` and helper scripts
 - [Extracting Feature Edges with Blender](feature-edges-blender.md)
