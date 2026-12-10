@@ -43,7 +43,16 @@ nav:
       - Windows: installation/windows.md
       - Building from Source: installation/from-source.md
   - User Guide:
-      - Workflow Automation: workflow_automation/insightcae.md
+      - Workflow Automation:
+          - Overview: workflow_automation/index.md
+          - Writing Analyses: workflow_automation/writing-analyses.md
+          - Workbench GUI: workflow_automation/workbench.md
+          - Remote Execution: workflow_automation/remote-execution.md
+          - Console (analyze): workflow_automation/analyze.md
+          - Result Sets: workflow_automation/result-sets.md
+          - OpenFOAM-based Apps: workflow_automation/openfoam-apps.md
+          - OpenFOAM Tools: workflow_automation/openfoam-tools.md
+          - Feature Edges with Blender: workflow_automation/feature-edges-blender.md
       - CAD (ISCAD):
           - Language Guide: cad/insightcad.md
           - Command Reference: cad/iscad-reference.md

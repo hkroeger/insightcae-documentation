@@ -14,7 +14,15 @@ if(PANDOC)
         ${DOC_BASE}/installation/linux.md
         ${DOC_BASE}/installation/windows.md
         ${DOC_BASE}/installation/from-source.md
-        ${DOC_BASE}/workflow_automation/insightcae.md
+        ${DOC_BASE}/workflow_automation/index.md
+        ${DOC_BASE}/workflow_automation/writing-analyses.md
+        ${DOC_BASE}/workflow_automation/workbench.md
+        ${DOC_BASE}/workflow_automation/remote-execution.md
+        ${DOC_BASE}/workflow_automation/analyze.md
+        ${DOC_BASE}/workflow_automation/result-sets.md
+        ${DOC_BASE}/workflow_automation/openfoam-apps.md
+        ${DOC_BASE}/workflow_automation/openfoam-tools.md
+        ${DOC_BASE}/workflow_automation/feature-edges-blender.md
         ${DOC_BASE}/extensions_to_tools/insightcae-extensions.md
         ${DOC_BASE}/cad/insightcad.md
         ${DOC_BASE}/tutorials/insightcae-tutorials.md

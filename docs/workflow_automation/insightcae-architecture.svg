@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<title>Structure of the InsightCAE project</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<rect width="960" height="600" fill="#ffffff"/>
+<rect x="16" y="16" width="688" height="96" rx="8" fill="#e7effa" stroke="#2f5d9b" stroke-width="1"/>
+<text x="28" y="33" font-size="12" font-weight="bold" fill="#2f5d9b" letter-spacing="0.5">FRONT ENDS</text>
+<rect x="30" y="40" width="124" height="60" rx="5" fill="#fff" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="92.0" y="60.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">workbench</text>
+<text x="92.0" y="74.0" font-size="11" text-anchor="middle" fill="#444">GUI: edit, run,</text>
+<text x="92.0" y="88.0" font-size="11" text-anchor="middle" fill="#444">view results</text>
+<rect x="164" y="40" width="124" height="60" rx="5" fill="#fff" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="226.0" y="60.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">analyze</text>
+<text x="226.0" y="74.0" font-size="11" text-anchor="middle" fill="#444">console, batch</text>
+<text x="226.0" y="88.0" font-size="11" text-anchor="middle" fill="#444">and server mode</text>
+<rect x="298" y="40" width="124" height="60" rx="5" fill="#fff" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="360.0" y="60.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">isResultTool</text>
+<text x="360.0" y="74.0" font-size="11" text-anchor="middle" fill="#444">view, render,</text>
+<text x="360.0" y="88.0" font-size="11" text-anchor="middle" fill="#444">compare results</text>
+<rect x="432" y="40" width="124" height="60" rx="5" fill="#fff" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="494.0" y="60.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">isof* tools</text>
+<text x="494.0" y="74.0" font-size="11" text-anchor="middle" fill="#444">OpenFOAM case</text>
+<text x="494.0" y="88.0" font-size="11" text-anchor="middle" fill="#444">setup and control</text>
+<rect x="566" y="40" width="124" height="60" rx="5" fill="#fff" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="628.0" y="60.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">iscad</text>
+<text x="628.0" y="74.0" font-size="11" text-anchor="middle" fill="#444">parametric CAD</text>
+<text x="628.0" y="88.0" font-size="11" text-anchor="middle" fill="#444">editor</text>
+<rect x="16" y="124" width="688" height="96" rx="8" fill="#e8f5ea" stroke="#2e7d3e" stroke-width="1"/>
+<text x="28" y="141" font-size="12" font-weight="bold" fill="#2e7d3e" letter-spacing="0.5">ANALYSES (SIMULATION APPS)</text>
+<rect x="30" y="148" width="213" height="60" rx="5" fill="#fff" stroke="#2e7d3e" stroke-width="1.4"/>
+<text x="136.5" y="168.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Built-in modules</text>
+<text x="136.5" y="182.0" font-size="11" text-anchor="middle" fill="#444">Numerical Wind Tunnel, Internal</text>
+<text x="136.5" y="196.0" font-size="11" text-anchor="middle" fill="#444">Pressure Loss, test cases ...</text>
+<rect x="253" y="148" width="213" height="60" rx="5" fill="#fff" stroke="#2e7d3e" stroke-width="1.4"/>
+<text x="359.5" y="168.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Add-on libraries</text>
+<text x="359.5" y="182.0" font-size="11" text-anchor="middle" fill="#444">C++, registered in</text>
+<text x="359.5" y="196.0" font-size="11" text-anchor="middle" fill="#444">modules.d/*.module</text>
+<rect x="476" y="148" width="213" height="60" rx="5" fill="#fff" stroke="#2e7d3e" stroke-width="1.4"/>
+<text x="582.5" y="168.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Python analyses</text>
+<text x="582.5" y="182.0" font-size="11" text-anchor="middle" fill="#444">scripts in</text>
+<text x="582.5" y="196.0" font-size="11" text-anchor="middle" fill="#444">python_modules/*.py</text>
+<rect x="16" y="232" width="688" height="128" rx="8" fill="#fdf0e1" stroke="#b2620f" stroke-width="1"/>
+<text x="28" y="249" font-size="12" font-weight="bold" fill="#b2620f" letter-spacing="0.5">LIBRARIES</text>
+<rect x="30" y="256" width="300" height="92" rx="5" fill="#fff" stroke="#b2620f" stroke-width="1.4"/>
+<text x="180.0" y="278.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Toolkit</text>
+<text x="180.0" y="292.0" font-size="11" text-anchor="middle" fill="#444">parameter sets, result sets,</text>
+<text x="180.0" y="306.0" font-size="11" text-anchor="middle" fill="#444">analysis registry, execution and</text>
+<text x="180.0" y="320.0" font-size="11" text-anchor="middle" fill="#444">remote run control, OpenFOAM</text>
+<text x="180.0" y="334.0" font-size="11" text-anchor="middle" fill="#444">case elements, Code_Aster interface</text>
+<rect x="340" y="256" width="120" height="92" rx="5" fill="#fff" stroke="#b2620f" stroke-width="1.4"/>
+<text x="400.0" y="285.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Toolkit CAD</text>
+<text x="400.0" y="299.0" font-size="11" text-anchor="middle" fill="#444">InsightCAD</text>
+<text x="400.0" y="313.0" font-size="11" text-anchor="middle" fill="#444">(ISCAD language,</text>
+<text x="400.0" y="327.0" font-size="11" text-anchor="middle" fill="#444">geometry features)</text>
+<rect x="470" y="256" width="110" height="92" rx="5" fill="#fff" stroke="#b2620f" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="525.0" y="285.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">PDL</text>
+<text x="525.0" y="299.0" font-size="11" text-anchor="middle" fill="#444">generates</text>
+<text x="525.0" y="313.0" font-size="11" text-anchor="middle" fill="#444">parameter set</text>
+<text x="525.0" y="327.0" font-size="11" text-anchor="middle" fill="#444">code</text>
+<rect x="590" y="256" width="100" height="92" rx="5" fill="#fff" stroke="#b2620f" stroke-width="1.4"/>
+<text x="640.0" y="292.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Python</text>
+<text x="640.0" y="306.0" font-size="11" text-anchor="middle" fill="#444">bindings</text>
+<text x="640.0" y="320.0" font-size="11" text-anchor="middle" fill="#444">(SWIG)</text>
+<rect x="16" y="372" width="688" height="96" rx="8" fill="#f1ebf8" stroke="#6a46a0" stroke-width="1"/>
+<text x="28" y="389" font-size="12" font-weight="bold" fill="#6a46a0" letter-spacing="0.5">EXTENSIONS TO BACKEND TOOLS</text>
+<rect x="30" y="396" width="300" height="60" rx="5" fill="#fff" stroke="#6a46a0" stroke-width="1.4"/>
+<text x="180.0" y="416.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">OpenFOAM extensions</text>
+<text x="180.0" y="430.0" font-size="11" text-anchor="middle" fill="#444">solvers, boundary conditions,</text>
+<text x="180.0" y="444.0" font-size="11" text-anchor="middle" fill="#444">function objects, utilities</text>
+<rect x="340" y="396" width="170" height="60" rx="5" fill="#fff" stroke="#6a46a0" stroke-width="1.4"/>
+<text x="425.0" y="423.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">ParaView plugins</text>
+<text x="425.0" y="437.0" font-size="11" text-anchor="middle" fill="#444">readers and filters</text>
+<rect x="520" y="396" width="170" height="60" rx="5" fill="#fff" stroke="#6a46a0" stroke-width="1.4"/>
+<text x="605.0" y="423.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Code_Aster, Dakota</text>
+<text x="605.0" y="437.0" font-size="11" text-anchor="middle" fill="#444">integration</text>
+<rect x="16" y="480" width="688" height="104" rx="8" fill="#eeeeee" stroke="#555555" stroke-width="1"/>
+<text x="28" y="497" font-size="12" font-weight="bold" fill="#555555" letter-spacing="0.5">BACKEND TOOLS</text>
+<rect x="30" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="80.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">OpenFOAM</text>
+<text x="80.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">CFD</text>
+<rect x="142" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="192.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">OpenCASCADE</text>
+<text x="192.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">CAD kernel</text>
+<rect x="254" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="304.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">Code_Aster</text>
+<text x="304.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">FEA</text>
+<rect x="366" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="416.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">ParaView</text>
+<text x="416.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">post-processing</text>
+<rect x="478" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="528.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">Dakota</text>
+<text x="528.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">optimization</text>
+<rect x="590" y="504" width="100" height="64" rx="5" fill="#fff" stroke="#555555" stroke-width="1.4"/>
+<text x="640.0" y="533.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">Reporting</text>
+<text x="640.0" y="547.0" font-size="11" text-anchor="middle" fill="#444">LaTeX, gnuplot</text>
+<text x="360" y="596" font-size="11" text-anchor="middle" fill="#444" font-style="italic">Each layer builds on the layers below it.</text>
+<rect x="724" y="16" width="220" height="568" rx="8" fill="#fafafa" stroke="#999" stroke-width="1"/>
+<text x="834" y="40" font-size="12" font-weight="bold" fill="#444" text-anchor="middle" letter-spacing="0.5">DATA FLOW OF A RUN</text>
+<rect x="744" y="60" width="180" height="56" rx="5" fill="#e7effa" stroke="#2f5d9b" stroke-width="1.4"/>
+<text x="834.0" y="85.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Parameter set</text>
+<text x="834.0" y="99.0" font-size="11" text-anchor="middle" fill="#444">*.ist (XML)</text>
+<text x="778" y="138" font-size="11" text-anchor="start" fill="#444" font-style="italic">edited in workbench,</text>
+<text x="778" y="152" font-size="11" text-anchor="start" fill="#444" font-style="italic">by script or text editor</text>
+<line x1="766" y1="118" x2="766" y2="178" stroke="#444" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="744" y="180" width="180" height="70" rx="5" fill="#e8f5ea" stroke="#2e7d3e" stroke-width="1.4"/>
+<text x="834.0" y="198.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Analysis run</text>
+<text x="834.0" y="212.0" font-size="11" text-anchor="middle" fill="#444">local, or on a remote host</text>
+<text x="834.0" y="226.0" font-size="11" text-anchor="middle" fill="#444">(analyze --server via</text>
+<text x="834.0" y="240.0" font-size="11" text-anchor="middle" fill="#444">SSH / WSL)</text>
+<text x="778" y="272" font-size="11" text-anchor="start" fill="#444" font-style="italic">drives backend tools,</text>
+<text x="778" y="286" font-size="11" text-anchor="start" fill="#444" font-style="italic">e.g. an OpenFOAM case</text>
+<line x1="766" y1="252" x2="766" y2="312" stroke="#444" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="744" y="314" width="180" height="56" rx="5" fill="#fdf0e1" stroke="#b2620f" stroke-width="1.4"/>
+<text x="834.0" y="339.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Result set</text>
+<text x="834.0" y="353.0" font-size="11" text-anchor="middle" fill="#444">*.isr (XML)</text>
+<text x="778" y="392" font-size="11" text-anchor="start" fill="#444" font-style="italic">rendered by workbench,</text>
+<text x="778" y="406" font-size="11" text-anchor="start" fill="#444" font-style="italic">analyze or isResultTool</text>
+<line x1="766" y1="372" x2="766" y2="432" stroke="#444" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="744" y="434" width="180" height="56" rx="5" fill="#eeeeee" stroke="#555" stroke-width="1.4"/>
+<text x="834.0" y="459.0" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Report</text>
+<text x="834.0" y="473.0" font-size="11" text-anchor="middle" fill="#444">PDF</text>
+<text x="834" y="512" font-size="11" text-anchor="middle" fill="#444" font-style="italic">filters select which result</text>
+<text x="834" y="526" font-size="11" text-anchor="middle" fill="#444" font-style="italic">elements go into the report</text>
+</svg>
