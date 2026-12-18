@@ -334,7 +334,7 @@ An analysis class contains:
 
 | Member | Purpose |
 |---|---|
-| PDL block `PARAMETERSET>>> ... <<<PARAMETERSET` | definition of the parameters. The PDL generator produces a `Parameters` struct from it. Parameters of the base class are included with `inherits Base::Parameters`. |
+| PDL block `PARAMETERSET>>> ... <<<PARAMETERSET` | definition of the parameters. The PDL generator produces a `Parameters` struct from it. Parameters of the base class are included with `inherits Base::Parameters`. See [Defining Parameters (PDL)](#defining-parameters-pdl). |
 | `struct supplementedInputData` | the SID class. Can be a plain `typedef supplementedInputDataDerived<Parameters> supplementedInputData;`, if nothing has to be derived from the parameters. |
 | `addParameterMembers_SupplementedInputData(Class::Parameters)` | defines `p()` (the typed parameters) and `sp()` (the typed SID) |
 | `declareType("Name")` | the type name, which is the key in the factory tables |
@@ -444,6 +444,148 @@ Notes:
 * Use the `ProgressDisplayer` to report progress (`forkNewAction()`, `message()`, `++`) and solver convergence (`update()`).
 * Long-running analyses should not catch `boost::thread_interrupted`, so that they can be cancelled from the GUI.
 * Analyses in add-on libraries are found at runtime. `analyze --list-analyses` shows all available types.
+
+### Defining Parameters (PDL)
+
+The parameters of analyses, case elements and other components are defined in the Parameter Definition Language (PDL). A PDL block is placed in a comment inside the class declaration in the header. During the build, `gen-sets.py` extracts it and the `pdl` generator turns it into a C++ struct (by default `Parameters`) with:
+
+* a static member variable for each parameter,
+* `makeDefault()`, which creates the dynamic `ParameterSet` with all default values,
+* `get()` and `set()` to transfer values between the struct and a `ParameterSet`,
+* `set_<name>()` functions for building parameter structs in code.
+
+The generated header is included at the position of the block:
+
+```cpp
+class MyClass
+{
+public:
+#include MYCLASS_PDL_MyClass
+/*
+PARAMETERSET>>>
+...
+<<<PARAMETERSET
+*/
+};
+```
+
+`PARAMETERSET>>>` may be followed by the name of the struct (default `Parameters`), or by the class name and the struct name. Lines starting with `//` or `#` are comments. A PDL syntax error (including text that cannot be parsed at the end of a block) stops the build.
+
+#### Parameter Definitions
+
+Each parameter is defined by one entry:
+
+```
+name = <type> <type-specific arguments> "description" [*necessary] [*expert] [*hidden]
+```
+
+The types and their meaning are listed in the user manual under [Parameter Set](../workflow_automation/index.md#parameter-set). Some examples:
+
+```
+L        = double 1.0 "[m] Length of the body"
+n        = int 10 "Number of steps" *necessary
+model    = selection (laminar kOmegaSST) kOmegaSST "Turbulence model"
+dir      = vector (1 0 0) "Flow direction"
+geometry = path "body.stl" "Geometry file" *necessary
+tol      = double 1e-3 "Geometric tolerance" *expert
+
+mesh = set {
+  nlayer = int 3 "Number of prism layers"
+  grading = double 1.2 "Layer grading" *expert
+} "Mesh settings"
+```
+
+The description may span several lines. It is shown in the GUI and in the report and may contain LaTeX markup. By convention, a unit in brackets starts the description, e.g. `"[m] ..."`.
+
+The beginning of a block may contain these statements, in this order:
+
+| Statement | Purpose |
+|---|---|
+| `skipDefaultParametersMember` | (before the set) do not generate the static function `defaultParameters()` in the enclosing class |
+| `inherits Base::Parameters` | include the parameters of the base struct; may be repeated for several bases. See [Inheriting Parameters](#inheriting-parameters) |
+| `skipDefaultBase` | (instead of `inherits`) do not derive the struct from the default base `insight::ParametersBase` |
+| `description "..."` | description of the parameter set |
+| `addTo_makeDefault { ... }` | C++ code, which is executed at the end of `makeDefault()`. The created `ParameterSet` is available as `p` |
+
+A block may end with `createGetter` (or `createGetters`). It adds the accessor `p()` (and, for a class without a base class with parameters, the member `p_` and the functions `getParameters()` and `getInput()`) to the enclosing class. It is used by case elements and other components without a supplemented input data object.
+
+#### Parameter Attributes
+
+Each parameter carries three flags, which are set in PDL by appending them after the description. If several are used, they have to appear in the order `*necessary *expert *hidden`.
+
+| Attribute | PDL | C++ | Effect |
+|---|---|---|---|
+| necessary | `*necessary` | `Parameter::isNecessary()` | The value has to be set by the user, because the default is only a placeholder (e.g. the geometry file). The parameter is highlighted in the parameter editors: yellow background in the workbench, CSS class `ip-necessary` in the web frontend. This is not checked before a run. |
+| expert | `*expert` | `Parameter::isExpert()` | Setting for experienced users, which normally keeps its default (e.g. tolerances, numerical tuning). It is shown in light grey in the workbench (CSS class `ip-expert` in the web frontend). Forms based on `IQParameterChildrenForm` (e.g. the wizards) show it only if expert parameters are enabled. |
+| hidden | `*hidden` or `= delete` | `Parameter::isHidden()`, `Parameter::setHidden()` | The parameter is not part of the user input. It is not presented in the parameter editors, it is skipped when the parameter set is written to or read from XML (a node in an input file is ignored), `copyMatching` (merging parameter sets) does not change it, and it is no feature in the analysis feature manifests. Its value is always the default, unless it is set programmatically (see [Removing Inherited Parameters](#removing-inherited-parameters)). |
+
+All three flags are kept when a parameter is cloned and when a value is assigned with `Parameter::assignValueFrom()`. The analysis feature manifests record the necessary and expert flags.
+
+Every parameter also has an `order` number (from `hierarchicalData::Element`), which is written to XML. It cannot be set in PDL and is currently used only to sort result elements in reports.
+
+#### Inheriting Parameters
+
+With `inherits Base::Parameters`, the generated struct is derived from the base struct, and `makeDefault()` starts from the default parameter set of the base. The default parameter set of a derived struct is built in this order:
+
+1. the default parameter sets of the bases are merged, in the order of the `inherits` statements,
+2. the parameters of the block are inserted. A `set` with the name of an inherited set is merged into it: new parameters are added to the inherited set, and parameters of the same name take the new default values,
+3. the `= default` and `= delete` statements are applied, in the order of their appearance,
+4. the code of `addTo_makeDefault` is executed. It may override everything before.
+
+The statements `= default` and `= delete` (described below) modify single inherited parameters. They are allowed only in a set that has `inherits`, and only for inherited parameters; using them on a parameter, which is defined in the same block, is an error. The path is relative to the set and may address parameters in inherited subsets, e.g. `mesh/nlayer`. It must not lead through arrays or selectable subsets.
+
+#### Changing Inherited Default Values
+
+A derived parameter set can change the default value of an inherited parameter with `= default`, without writing C++ code in `addTo_makeDefault`:
+
+```
+inherits ShipBase::Parameters
+
+run/potentialinit = default true
+run/np = default 8
+geometry/dir = default (0 1 0)
+mesh/s = default double 0.5   // optionally with the type
+```
+
+The path is relative to the parameter set. Without a type, the value is a single word, a quoted string or a parenthesized vector. It is converted when the default parameter set is created (`Parameter::setValueFromString`): booleans (`true`/`false`, `yes`/`no`, `on`/`off`), selection keys, numbers, strings, paths and vectors. An invalid value (e.g. an unknown selection key) throws an exception with the valid alternatives. For other parameter types, give the value with its type in the regular parameter syntax; only the value is assigned, the description and attributes of the inherited parameter are kept.
+
+The statements are applied after the parameters of the set are inserted and **before** the code of `addTo_makeDefault`, so `addTo_makeDefault` can still override them (see [Inheriting Parameters](#inheriting-parameters)).
+
+#### Removing Inherited Parameters
+
+Sometimes a derived analysis must not expose a parameter of its base class, for example because the derived analysis computes it. In the PDL of the derived parameter set, such a parameter is removed from the user input with `= delete`:
+
+```
+inherits ShipBase::Parameters
+
+mesh/nlayer = delete             // keeps the default value of the base class
+mesh/tlayer = delete double 0.4  // set to a constant value
+```
+
+The path is relative to the parameter set. The constant uses the regular parameter syntax, and the description may be omitted. Only the value is assigned, so its type has to match the inherited parameter.
+
+The parameter remains in the parameter set, because the base class still reads it, but it gets the *hidden* attribute (see [Parameter Attributes](#parameter-attributes)):
+
+* it is not presented in the parameter editors (workbench, web frontend),
+* it is not written to XML, and a node in an input file is ignored (older files that still contain the parameter can be loaded),
+* `copyMatching` (merging parameter sets) does not change it and reports it as ignored,
+* it is not a feature in the analysis feature manifests.
+
+Unlike `*hidden` on a parameter definition, `= delete` hides a parameter only in the derived parameter set; the base class still presents it.
+
+Its value is therefore always the base default or the constant, unless a derived class sets it. Usually the derived SID decides the value. The base SID constructor reads the parameters before the body of the derived constructor runs. So the derived SID modifies the parameters in its initializer list, while they are passed down, with `ParameterSetInput::forward<Parameters>(modify)`:
+
+```cpp
+MyShip::supplementedInputData::supplementedInputData(
+    ParameterSetInput ip, const boost::filesystem::path& workDir, ActionProgress& ap )
+: supplementedInputDataDerived<Parameters, ShipBase::supplementedInputData>(
+    ip.forward<Parameters>(
+      [](Parameters& p) { p.mesh.nlayer = 2*p.mesh.lmin; } ),
+    workDir, ap )
+{}
+```
+
+`forward` applies the function to the `Parameters` struct. If the source parameter set is available, it also updates a copy of the set, so that `p()` and `parameters()` stay consistent; the SID keeps this copy alive. Modifying a parameter that is not hidden issues a warning. The same works for every class that takes a `ParameterSetInput`, e.g. case elements.
 
 ### OpenFOAM-Based Analyses
 
@@ -817,6 +959,25 @@ On the SID level:
 * `rootErrors()` lists only the quantities in which the errors originally occurred,
 * `issues()` returns the recorded warnings together with the root errors, for display. Warnings issued during a deferred computation are recorded automatically and attributed to that quantity. Further warnings can be added with `recordWarning()`.
 
+#### Constraints of the Input Data
+
+Combinations of parameters, which the analysis cannot handle, are checked in the SID constructor with named constraints instead of exceptions somewhere in the case setup:
+
+```cpp
+require(
+    !( boost::get<Parameters::selsubset_two_type>(&p().selsubset) && p().anArray.empty() ),
+    "dummy.twoNeedsArray",                                  // stable id
+    "selsubset \"two\" needs at least one element in anArray", // message
+    {"selsubset", "anArray"} );                             // parameter paths ("blame")
+```
+
+* `require` records a violation as an error issue and does not throw, so all violations are collected. The workbench lists them with their id (tooltip: the blamed paths). An analysis does not start, if a constraint is violated (`Analysis` checks `throwIfConstraintsViolated()` before the deferred quantities).
+* Constraints, which need deferred quantities (e.g. the geometry), throw a `ConstraintViolation(id, message, blame)` inside the deferred function.
+* The id is stable: the tests refer to it. A derived analysis lifts a constraint of its base class with `waive("<id>")` (effective when the violations are queried, so it may be called after the base constructor).
+* `require(..., ConstraintViolation::Semantic)` marks a constraint, which guards a combination that could be set up technically, but makes no sense (see the counter-check in the tests).
+* The blame paths are optional. They help the test generator to find the forbidden combination; without them, it finds it by trying.
+* `INSIGHT_SKIP_INPUT_VALIDATION=1` makes analyses ignore the violations of `require` (used by the tests).
+
 #### Reporting Deferred Quantities
 
 `reportSupplementQuantity()` has an overload taking a `Supplemented<T>`:
@@ -833,6 +994,7 @@ It stores a reporter instead of a value. When the table of reported quantities i
 * Capture `this` or copies of handles in the lambdas, never local variables by reference: the function runs later, possibly in another thread, after the constructor has returned.
 * Deferred functions run concurrently and must be thread-safe. Reading `p()` and other `Supplemented` members is fine; modifying shared state requires explicit locking.
 * Signal failures by throwing an exception, not by returning sentinel values. The exception is what drives the error isolation.
+* To change parameters before the base SID reads them (e.g. parameters removed by `= delete`), use `ip.forward<Parameters>(modify)` in the initializer list, see [Removing Inherited Parameters](#removing-inherited-parameters).
 * Keep the dependency graph acyclic. A quantity that depends on itself within one thread is detected and fails with a "cyclic dependency detected" error. A cycle spanning two threads, each waiting for the quantity the other one computes, is not detected and blocks.
 
 ### Dealing with Coordinate Systems
@@ -996,7 +1158,7 @@ Analyses have many optional features: switches, selections and arrays in their P
 
 * the **gate test** `analysis_feature_manifests` checks that every analysis is covered and that no new switch is left unclassified (no OpenFOAM needed, takes seconds);
 * `isAnalysisFeatureManifest configs` generates a **pairwise covering array** (every feasible pair of feature values appears in at least one configuration), stored in `<Name>.configs` next to the manifest;
-* each configuration becomes a **ctest** (once per OpenFOAM version for OpenFOAM analyses). It runs the analysis with `run/preprocessonly` (mesh and case setup, no solver run), then `<solver> -dry-run` (one time step, where supported), and fails on messages about ignored configuration (unknown function objects, libraries that could not be loaded, ...).
+* each configuration becomes a **ctest** (once per OpenFOAM version for OpenFOAM analyses). It runs the analysis with `run/preprocessonly` (mesh and case setup, no solver run), then runs the solver for a single time step on the real mesh (decomposed cases in parallel; with the time step control of the case, i.e. `adjustTimeStep`/`maxCo` as configured, stopped after the first step by `stopAt nextWrite`; the controlDict is restored and the written time directory is removed afterwards, the output is in `log.singlestep`), and fails on messages about ignored configuration (unknown function objects, libraries that could not be loaded, ...). `isAnalysisFeatureManifest run ... --dry-run` uses the ESI `<solver> -dry-run` instead, which is faster, but replaces the mesh by a 1D column mesh: cell sets, AMI patches, force function objects and similar elements of the real case fail on it.
 
 Two opt-in kinds of full runs come from the same `.configs` file:
 
@@ -1038,6 +1200,8 @@ Rules for the `--dir` options of a manual call:
 * For `list`, `generate`, `update`, `configs` and `run` of an OpenFOAM analysis: the directory of the analysis' module and the toolkit directory; plus the directories of all configured add-ons that extend this analysis (otherwise their fragments are ignored).
 * For `check`: all registered directories. Restrict the loaded modules with `INSIGHT_FILTERMODULES` to the ones you pass, otherwise `check` reports the other loaded modules as not covered.
 
+Without `--dir` options, the tool reads the registrations of the build tree it was built in from `<build>/test/analyses/manifest-dirs.txt` (written by CMake), and sets `INSIGHT_FILTERMODULES` to the modules configured in that build, if it is not set (the tool then executes itself again, because the modules are loaded before `main`). `--dirs-file <file>` reads another such file. So in a build tree, `bin/isAnalysisFeatureManifest check` or `bin/isAnalysisFeatureManifest gui` needs no options.
+
 The easiest way to get the exact command line of your build is to let ctest print it:
 
 ```bash
@@ -1072,6 +1236,16 @@ As long as the directory doesn't contain a manifest for an analysis of the modul
 
 The gate test fails for analyses that are neither covered nor listed there.
 
+When registering a module (e.g. an add-on library) with many analyses, `not-yet-covered` adds all its analyses, which have neither a manifest nor an entry yet, to this file. It takes the module label (as in its `.module` file) or the library name (`libdummies.so`, `dummies`) and keeps the existing entries:
+
+```bash
+isAnalysisFeatureManifest $DIRS not-yet-covered fmu                             # print the new file contents
+isAnalysisFeatureManifest $DIRS not-yet-covered fmu --write                     # update <registered dir>/NOT_YET_COVERED
+isAnalysisFeatureManifest $DIRS not-yet-covered fmu --reason "needs TRNSYS" -o NOT_YET_COVERED
+```
+
+The default reason is "manifest pending".
+
 **2. Look at the features.** `list` shows all switches of the analysis with their values, defaults, and the condition under which they are active:
 
 ```bash
@@ -1088,6 +1262,8 @@ feature mesh/refinementZones/0/geometry [selectablesubset] values: box box_cente
 ...
 feature run/evaluateonly [bool] values: false true default: false
 ```
+
+For arrays, the values are element counts: `#0` = empty, `#1` = one element, `#2` = two elements, and the default is the size in the default parameters (see [Feature Values](#feature-values)). `mesh/refinementZones/0/geometry` belongs to the first element, so it is only active with `#1` or `#2`.
 
 **3. Generate a skeleton.**
 
@@ -1145,6 +1321,8 @@ feature mesh/refinementZones #0 #1 #2   # [array] default=#0
 
 The file name in the `base` line is relative to the manifest. File names inside the base parameter set (like `sphere.stl`) are relative to the `.ist` file, as usual for parameter sets.
 
+A parameter set file stores only the selected alternative of each selectable subset. If the manifest tests an array below an alternative, which the base does not select (e.g. `#2` of an array that only exists in a non-default alternative), its elements cannot be put into the base. Save a second parameter set with that alternative selected and its elements filled, and list it in an `alternatives` line (see [Feature Values](#feature-values)). "Numerical Wind Tunnel" doesn't need one.
+
 **5. Edit the manifest.** Classify each switch and add the rules for interfering features. The result:
 
 ```
@@ -1181,15 +1359,15 @@ interact mesh/longitudinalSymmetry operation/boundaryConditions/sides geometry/v
 
 What was changed compared to the skeleton:
 
-* `geometry/objects`: `#0` (no object) makes no sense, so it is removed. A closed feature must list all its values, so the omission needs `restrict="<reason>"`.
-* `mesh/refinementZones`: one zone is enough to exercise the code of the zones; `#2` would only double the effort.
+* `geometry/objects`: `#0` (empty array, no object) makes no sense, so it is removed. A closed feature must list all its values, so the omission needs `restrict="<reason>"`.
+* `mesh/refinementZones`: one zone (`#1`) is enough to exercise the code of the zones; `#2` (two zones) would only double the effort.
 * `fluid/turbulenceModel` is a selection filled from a factory (all registered turbulence models). It is marked `open`, and only three representatives are tested. The models themselves are tested by the case element tests. The `freeSurfaceProductionDamping` switches below the models are not relevant for this analysis and are ignored with one glob.
 * `mesh/nlayer` is not a switch, but the layer generation is a separate code path, so it is varied as a `value`.
 * The `eval/...` features only affect the evaluation: `scope=eval` takes them out of the setup tests and into the `evlNN` tests.
 * The longitudinal symmetry plane, the side boundary conditions and the vertical placement act on the same patches, so all their combinations are covered (`interact`), not only the pairs.
 * `base` refers to the base parameter set from step 4.
 
-If a combination of values is invalid, add an `exclude` rule, e.g. `exclude mesh/longitudinalSymmetry=true operation/boundaryConditions/sides=sideOutlet reason="..."`. The generator never combines these values, and one negative test (`negNN`) checks that the analysis rejects the combination with an error. A configuration that broke once can be pinned with `regression "<name>" <path=value>...`.
+If the analysis checks its invalid combinations as constraints of the supplemented input data (see "Constraints of the Input Data"), there is nothing to curate: `configs` learns them (see "Invalid Combinations: Learned Constraints" below). Otherwise, if a combination of values is invalid, add an `exclude` rule, e.g. `exclude mesh/longitudinalSymmetry=true operation/boundaryConditions/sides=sideOutlet reason="..."`. The generator never combines these values, and one negative test (`negNN`) checks that the analysis rejects the combination with an error. A configuration that broke once can be pinned with `regression "<name>" <path=value>...`.
 
 **6. Check the manifest and generate the configurations.**
 
@@ -1213,7 +1391,7 @@ config evl01 eval "" eval/allForces/includeBottomWall=false ... eval/referenceAr
 ...
 ```
 
-Commit the manifest, the base parameter set, its input files and the `.configs` file. Errors in the manifest (unknown paths, missing values of closed features, unclassified switches, ...) are reported with file and line.
+Commit the manifest, the base parameter set, the alternatives parameter sets (if any), their input files and the `.configs` file. Errors in the manifest (unknown paths, missing values of closed features, unclassified switches, ...) are reported with file and line.
 
 **7. Run the tests.** CMake reconfigures automatically when a manifest or a `.configs` file changes:
 
@@ -1235,6 +1413,18 @@ cd /tmp/nwt_cfg07 && analyze configuration.ist
 
 Exit code 0 means passed, 77 skipped (e.g. the OpenFOAM version is too old for a `requires` line), anything else failed.
 
+**Debugging a failing configuration.** `ctest-rerun` runs a test of the build tree with the command line, environment and working directory, which ctest uses for it (taken from `ctest --show-only=json-v1`). So a single debugger run configuration covers all tests: in Qt Creator, add one run configuration with the executable `<build>/bin/isAnalysisFeatureManifest` and the arguments `ctest-rerun`, run `ctest`, set breakpoints and start the debugger.
+
+```bash
+isAnalysisFeatureManifest ctest-rerun                  # the first failed test of the last ctest run
+isAnalysisFeatureManifest ctest-rerun --list           # the failed tests, numbered
+isAnalysisFeatureManifest ctest-rerun 2                # the second of them
+isAnalysisFeatureManifest ctest-rerun analysis_NumericalWindTunnel_cfg07_OFesi2112
+isAnalysisFeatureManifest ctest-rerun NumericalWindTunnel_cfg07   # regex, has to match one test
+```
+
+The failed tests are read from `<build>/Testing/Temporary/LastTestsFailed.log`; `--build-dir` selects another build tree than the one of the executable. The analysis runs in the process of the tool, so breakpoints in the analysis and module code are hit. Because the module libraries are loaded before `main`, the tool executes itself once more, when the test needs another `INSIGHT_FILTERMODULES` (the debugger follows the exec). Solvers, `mpirun` and other external programs are separate processes, which the debugger doesn't follow. Tests with another executable (e.g. `analysis_coveringarray`) are executed by exec. In the GUI, the configuration table shows the test name of each configuration (with the selected OpenFOAM version); Ctrl+C or "Copy test name" in the context menu copies the names of the selected configurations, "Copy debug arguments" the complete `ctest-rerun <name>`.
+
 **8. Smoke and reference runs (optional).** The smoke configurations are already in the `.configs` file. To run them:
 
 ```bash
@@ -1249,11 +1439,39 @@ reference "sphere drag" base=NumericalWindTunnel.reference.ist geometry/vertical
 expect    "sphere drag" forcesAllObjects/cr  0.144  tol=0.1
 ```
 
-The result path is the path of the scalar result element in the result set (subsections separated by `/`). The expected value 0.144 is a regression baseline of this setup on OFesi2112, not the experiment: a fully turbulent steady RANS has no laminar separation and behaves like the supercritical regime (measured c<sub>D</sub> = 0.1...0.2), not like the subcritical one (0.47). After changing the manifest, regenerate the `.configs` file (`configs --write`), then:
+A reference with its own `base=` still gets the unselected alternatives from the manifest's `alternatives` files. The result path is the path of the scalar result element in the result set (subsections separated by `/`). The expected value 0.144 is a regression baseline of this setup on OFesi2112, not the experiment: a fully turbulent steady RANS has no laminar separation and behaves like the supercritical regime (measured c<sub>D</sub> = 0.1...0.2), not like the subcritical one (0.47). After changing the manifest, regenerate the `.configs` file (`configs --write`), then:
 
 ```bash
 ctest -L analysis-reference -R NumericalWindTunnel -V
 ```
+
+#### Invalid Combinations: Learned Constraints
+
+The pairwise generation combines feature values freely, also invalid ones. Instead of an `exclude` rule per invalid combination in the manifest, the constraints of the analysis' supplemented input data (`require`, `ConstraintViolation`) are used as an oracle:
+
+1. `configs` builds the supplemented input data of every positive configuration (not the case; without the timeout `--oracle-timeout`, default 60 s per configuration).
+2. A configuration rejected with a constraint id yields the forbidden combination: the blamed paths (or, without blame, the assignments, which can not be removed without lifting the violation), plus the factors whose base value is involved (with the values that keep the violation, e.g. `anArray2=#2`). The combination is verified to be rejected on its own.
+3. The combination is excluded from the positive configurations, the generation is repeated until all positive configurations are accepted.
+4. One negative configuration per learned constraint (`vioNN`) checks, that the input data is rejected with this id.
+
+The learned constraints are written to the `.configs` file:
+
+```
+learned dummy.twoNeedsArray approved technical "selsubset \"two\" needs at least one element in anArray" anArray=#0 selsubset=two
+...
+config vio01 negative "selsubset \"two\" needs at least one element in anArray" anArray=#0 selsubset=two
+issue vio01 dummy.twoNeedsArray technical
+```
+
+The oracle is part of the code under test, so its faults must not hide:
+
+* **New constraints need approval.** A newly learned constraint is marked `NEW`. The check (`analysis_feature_manifests`) fails, until it is reviewed and approved (`accept-constraints`, or *Accept constraints* in the GUI). An over-strict or wrong check would otherwise silently remove valid combinations from the tests.
+* **Only constraints are learned.** Any other error in the input data computation (a bug in the SID) is reported as an error of the generation and of the run ("input data computation failed"), the configuration stays in the set.
+* **Counter-check.** A `vioNN` test runs the setup a second time without the validation (`INSIGHT_SKIP_INPUT_VALIDATION=1`): "confirmed by setup", if the setup fails; "UNCONFIRMED", if it succeeds (over-strict, or a semantic constraint; reported, the test passes); not possible for constraints in deferred quantities. Semantic constraints have no counter-check.
+* **Validation gaps.** A positive configuration, whose input data was accepted, but whose setup fails, is reported as "VALIDATION GAP": a bug, or a check that belongs into the SID.
+* **Stale constraints.** A learned constraint, which is no longer violated (the validation was relaxed), is dropped on regeneration.
+
+The checks of the generation and `run` use the constraints of the `.configs` file; `configs` (with the oracle) and `check` verify them against the analysis. `--no-oracle` uses the constraints of the file as they are. `oracle off` in the manifest header switches the oracle off for analyses whose supplemented input data is too expensive (then `exclude` rules are needed). `exclude` rules remain available in any case, e.g. for fragments.
 
 #### Changing an Analysis
 
@@ -1265,6 +1483,8 @@ isAnalysisFeatureManifest $DIRS update path/to/X.features --in-place   # adds "#
 #       remove the NEW markers
 isAnalysisFeatureManifest $DIRS configs path/to/X.features --write     # regenerates X.configs
 ```
+
+In the GUI (see below), the same steps are: open the manifest, *Update (NEW/STALE markers)* or *Classify all unclassified*, curate the red rows of the feature table, *Write .configs*.
 
 Commit the manifest and the `.configs` file together with the code change.
 
@@ -1299,7 +1519,7 @@ Paths are parameter paths with two extensions:
 * below a selectable subset, the next segment is the **key of the alternative**: `geometry/verticalPlacement/atHeight/height`;
 * below an array, the next segment is the **element index**: `mesh/refinementZones/0/geometry`.
 
-A feature below an alternative or array element is only active when its parent has a matching value. The generator handles this automatically, so you don't write constraints for it. Array features take the values `#0 #1 #2` (number of elements). New elements are copies of the last existing one, so the geometry inputs from the base stay valid.
+A feature below an alternative or array element is only active when its parent has a matching value. The generator handles this automatically, so you don't write constraints for it. Only element `0` of an array is described, and its features are active for `#1` and `#2`. The values of an array feature are explained in [Feature Values](#feature-values).
 
 #### Manifest Format
 
@@ -1311,13 +1531,15 @@ One directive per line. `#` followed by a space starts a comment. Tokens with sp
 | `abstract <Name>` | shared manifest, used through `inherits` (e.g. `OpenFOAMAnalysis`) |
 | `extend "<Name>"` | fragment of another module for an analysis (see add-ons) |
 | `library <module>` | module providing the analysis (label of its `.module` file); checked |
-| `inherits <Name>...` | merge abstract manifests; lines of the inheriting manifest override them per path |
+| `inherits <Name>...` | merge abstract manifests (which may inherit further ones, e.g. the ship add-on: `ShipMeshBasedAnalysis` → `ShipBase` → `TwoPhaseShipBase` → `FixedShip`, following the C++ class hierarchy); lines of the inheriting manifest override them per path: a `feature`/`value` line replaces the inherited one, an `ignore` line removes the inherited entries it matches |
 | `base <file>.ist` | parameter set applied before each configuration; only deviations from the defaults are needed. Must provide necessary inputs such as geometry, and should make the case small |
+| `alternatives <file>.ist...` | parameter sets, which provide the content of selectable subset alternatives that the base does not select (e.g. array elements below them); see [Feature Values](#feature-values). May be repeated; also allowed in abstract manifests and fragments. A parameter set file is bound to the analysis it was saved for, so analyses sharing an abstract manifest still need their own `base` and `alternatives` files |
 | `requires ofversion>=655 exe=<prog> module=<m>` | precondition; if it is not met, the test is skipped |
 | `seed <n>` | seed of the covering array generator (default 1) |
 | `feature <path> <values...> [open] [restrict="..."] [scope=mesh\|case\|eval]` | switch to vary |
 | `value <path> <values...>` | non-switch parameter with representative values (e.g. `mesh/nlayer 0 2`) |
 | `ignore <glob...> [reason="..."]` | not varied (`*` matches any characters, including `/`) |
+| `oracle off` | header: no input data validation during the generation (no learned constraints) |
 | `exclude <path=v[\|v]>... reason="..."` | invalid combination: never generated; one negative test checks that the analysis rejects it with an error |
 | `interact <path>...` | coupled features: all combinations are covered (all triples above 64 combinations) |
 | `regression "<name>" <path=v>...` | fixed configuration, always tested |
@@ -1326,6 +1548,26 @@ One directive per line. `#` followed by a space starts a comment. Tokens with sp
 | `reference "<name>" [base=<file>.ist] [<path=value>...]` | validated configuration for a reference test; without `base`, the manifest's base is used. Analysis manifests only |
 | `expect "<reference>" <result path> <value> [tol=<rel>] [abs=<abs>]` | expected scalar result (path as in the result set, e.g. `forcesAllObjects/cr`); passes if within one of the tolerances. Each reference needs at least one |
 
+#### Feature Values
+
+The values of a `feature` line depend on the kind of the switch (shown in brackets by `list` and in the skeleton comments):
+
+| Kind | Values | Example |
+|---|---|---|
+| `bool` | `false true` | `feature mesh/longitudinalSymmetry false true` |
+| `selectablesubset`, `selection` | keys of the alternatives | `feature geometry/verticalPlacement atHeight centered onCeiling onFloor` |
+| `array`, `labeledarray` | number of elements, written `#<n>`: `#0` (empty), `#1` (one element), `#2` (two elements) | `feature mesh/refinementZones #0 #1` |
+
+Array sizes:
+
+* `#0`, `#1` and `#2` are the only values. The interesting cases are "no element", "one element" and "more than one element"; more elements would not exercise other code. Other sizes are rejected as unknown values.
+* The default (`default=#1` in the skeleton) is the number of elements in the default parameters of the analysis.
+* A configuration uses the first n elements of the array in the base parameter set; surplus elements are removed. Elements are never copied, because identical elements (e.g. two objects at the same place) are mostly nonsense input.
+* The base parameter set therefore has to provide meaningful elements for the largest tested size, e.g. two objects at different places for `geometry/objects #1 #2`. The manifest check reports an error, if it provides fewer elements than a tested size of 2 or more.
+* An array below a selectable subset alternative, which the base parameter set does not select, cannot be filled in the base: a parameter set file stores only the selected alternatives. Save a second parameter set of the analysis with this alternative selected and its array elements filled (in the workbench), and list it in an `alternatives` line. See [Arrays in Unselected Alternatives](#arrays-in-unselected-alternatives).
+* Elements, which are added because the base array is too short (e.g. `#1` with an empty base array, or a path into an element that is not there), get the default values.
+* `#` is only a comment when a white space follows it, so `#1` needs no quotes (`"#1"` is equivalent). In `exclude`, `regression`, `smoke` and `reference` lines, sizes are written in the same way, e.g. `geometry/objects=#2`.
+
 Rules for features:
 
 * A closed feature (bool, selection, subset, array) lists **all** its values, unless `restrict="<reason>"` explains the omission.
@@ -1333,27 +1575,83 @@ Rules for features:
 * `scope=eval`: the feature only affects the evaluation. It is not varied in the case setup tests. (`scope=mesh` is accepted for documentation and currently treated like `case`.)
 * Every reachable switch must be classified as `feature`, `value` or `ignore`. Switches below unlisted alternatives (or below ignored parents) are unreachable and need no line.
 
+##### Arrays in Unselected Alternatives
+
+Example from the add-on `insight-dummies`: the selectable subset `selsubset` has the default `one`. The alternative `two` contains the array `values`, and the manifest tests up to two elements:
+
+```
+base          DummyAnalysis.base.ist
+alternatives  DummyAnalysis.alternatives.ist
+
+feature selsubset              one two
+feature selsubset/two/values   #0 #1 #2
+```
+
+`DummyAnalysis.alternatives.ist` selects `two` and provides two elements:
+
+```xml
+<root>
+	<selectableSubset name="selsubset" value="two">
+		<string name="s" value="from alternatives"/>
+		<array name="values">
+			<double name="0" value="10"/>
+			<double name="1" value="20"/>
+		</array>
+	</selectableSubset>
+	<analysis name="Dummy Analysis"/>
+</root>
+```
+
+How the alternatives files are used:
+
+* After the base parameter set is read, every selectable subset whose selection in an alternatives file differs from the base gets the content of that alternative (all its parameters, including nested arrays and subsets). The selection of the base itself is not changed.
+* Where an alternatives file selects the same alternative as the base, the content of the base is kept, and nested subsets inside it (also inside common array elements) are compared in the same way.
+* Everything else in an alternatives file is ignored, so it can be a complete parameter set saved from the workbench. Like the base, it only needs the deviations from the defaults, and its file names are relative to the file.
+* When a configuration selects such an alternative (e.g. `selsubset=two selsubset/two/values=#2`), it gets the content from the alternatives file and uses the first n elements of the arrays in it, as with the base.
+* `alternatives` takes one or more files and may be repeated. Abstract manifests and fragments can list files too, which are used along the inheritance chain (the files of a fragment, after those of the analysis). If several files provide the same alternative, the first one is used and the check warns about the others.
+* The check reports an error, if a file does not exist or is for another analysis. It warns if a file contributes no alternative, because it selects the same alternatives as the base.
+* If an array below an unselected alternative has fewer elements than a tested size, the error message points to the `alternatives` line instead of to the base.
+* The alternatives also apply to references with their own `base=` file.
+
 #### Commands of isAnalysisFeatureManifest
 
-All commands take the `--dir <module>=<directory>` options first (see above); `-v` prints more details.
+All commands take the `--dir <module>=<directory>` options (or `--dirs-file <file>`) first (see above); `-v` prints more details.
 
 | Command | Purpose |
 |---|---|
 | `list <analysis>` | all features and parameters with their values, defaults and activation conditions |
 | `generate <analysis> [--library <m>] [--inherits <name>]... [-o <file>]` | manifest skeleton with every switch and all its values |
 | `update <manifest> [--in-place]` | adds `# NEW` lines for unclassified switches, marks `STALE` entries |
-| `check [--tree-root <dir>] [--no-configs]` | checks all manifests of the given directories, coverage of all loaded analyses, and whether the `.configs` files are up to date. With `--tree-root <build>`, modules that are not part of this build tree (e.g. installed elsewhere) are not reported |
-| `configs <manifest> [--write]` | generates the test configurations (prints them, or writes `<manifest>.configs`) |
+| `check [--tree-root <dir>] [--no-configs] [--no-oracle] [--oracle-timeout <s>]` | checks all manifests of the given directories, coverage of all loaded analyses, and whether the `.configs` files are up to date (incl. the learned constraints, verified against the analyses, and their approval). With `--tree-root <build>`, modules that are not part of this build tree (e.g. installed elsewhere) are not reported |
+| `configs <manifest> [--write] [--no-oracle] [--oracle-timeout <s>]` | generates the test configurations (prints them, or writes `<manifest>.configs`); learns the constraints of the input data validation (see "Invalid Combinations: Learned Constraints") |
+| `accept-constraints <manifest> [<id>...]` | approves the `NEW` learned constraints in the `.configs` file (all or the given ids), after reviewing them |
 | `run <manifest> <id> [--ofe <name>] [--workdir <dir>] [--case-from <dir>]` | runs one configuration; exit code 77 = skipped. `--case-from` is the case evaluated by `evlNN` configurations (the work directory of `smk01`) |
+| `ctest-rerun [<n> \| <test name or regex>] [--list] [--build-dir <dir>]` | runs a ctest of the build tree (default: the first failed one) with its command line and environment, for debugging with one run configuration |
+| `gui [<manifest>...]` | graphical curation, covers all the commands above (default without a command, if the tool is built with the GUI components) |
+
+#### GUI
+
+`isAnalysisFeatureManifest gui` (or the tool without a command) opens a window for creating and curating manifests. It is built when the GUI components (`toolkit_gui`) are built.
+
+* **Manifest directories** (left): the registered modules with their manifests, their `NOT_YET_COVERED` entries and, in red, the analyses without manifest. The context menus generate a manifest (`generate`), add an analysis or all uncovered analyses of a module to `NOT_YET_COVERED` (`not-yet-covered`), and edit or remove entries. *Check all* runs the gate test (`check`) on the saved files; the result is listed in *Repository check* and marked in the tree.
+* **Manifest editor** (one tab per manifest):
+    * the *feature table* lists every switch of the analysis (`list`), nested below the switch that activates it, with its classification: `feature`, `value`, `ignored` (by which pattern), `inherited` (from an abstract manifest), `UNCLASSIFIED` (reachable, needs a line), `unreachable`, `STALE` (a line referring to an unknown path). *Needs attention* shows only the rows to curate. Double click or the context menu edits the classification: tested values, `open`, `restrict` reason, `scope`, ignore pattern (also as glob below the parent), or removes the line. Inherited lines are overridden by a line in this manifest;
+    * *Rules*: `exclude`, `interact` and `regression` lines, edited in dialogs, which offer the classified paths and their listed values;
+    * *Setup & references*: the other directives (`base`, `alternatives`, `requires`, `seed`, `smoke`, `check`, `reference`, `expect`, `inherits`), with file choosers for the parameter sets. *Open in workbench* (also *Parameter sets* in the editor's toolbar) lists the parameter sets used by the configurations: the base (for a fragment: the one of the extended analysis), the alternatives files along the inheritance chain and the bases of references; each is opened in its own workbench window, or all at once. The context menu of a `base`, `alternatives` or `reference` line opens its files;
+    * the *text* of the manifest: every action edits only its own line, comments are kept, and the edits can be undone in the text. Direct typing is checked after a short pause: the table, the rules and the diagnostics follow the text. *Update (NEW/STALE markers)* does the same as `update`, *Classify all unclassified* adds feature lines with all values (without markers), *Remove markers* removes the NEW/STALE markers after the review;
+    * *Diagnostics*: the problems of the unsaved text; a click goes to the line or selects the feature;
+    * *Configurations & runs*: the configurations of the current text (`configs`), with factors, required tuples and the state of the `.configs` file, the changes against it (new, changed, removed configurations) and *Write .configs*. *Validate input data* regenerates with the input data validation of the analysis and lists the learned constraints (`NEW` ones are approved with *Accept constraints*); *Regenerate* uses the constraints of the last validation or of the `.configs` file. The result column marks validation gaps, rejected input data and unconfirmed constraints. Selected configurations, or all of the selected kinds, run as `isAnalysisFeatureManifest run` subprocesses (OpenFOAM version, number of processors, work directories; `run/np` is respected, `evlNN` wait for `smk01`). Runs need the saved manifest and an up to date `.configs` file; the GUI offers to save and write them. The context menu opens the work directory or its `configuration.ist` in the workbench and copies the commands to reproduce a run.
+
+The test `analysis_manifest_gui` (created when the add-on insight-dummies is configured) edits a copy of `DummyAnalysis.features` offscreen through the functions of the GUI, writes its configurations and runs two of them.
 
 #### Notes
 
 * OpenFOAM analyses that override `operator()` and ignore `run/preprocessonly` (e.g. "Parallel Efficiency") run completely in the configuration tests, so their base parameter set must keep them tiny.
-* `run/limitTimeSteps` (hidden parameter of all OpenFOAM analyses) sets `endTime` to `startTime + n·deltaT` and makes the solver write the last time step. Analyses with their own solver loop may ignore it.
+* `run/limitTimeSteps` (expert parameter of all OpenFOAM analyses) sets `endTime` to `startTime + n·deltaT` and makes the solver write the last time step. Analyses with their own solver loop may ignore it.
 * OpenMPI binds the processes of concurrent tests to the same cores. The tests therefore pass `INSIGHT_TEST_MPIRUN_ARGS` (default `--bind-to none`) via `INSIGHT_ADDITIONAL_MPIRUN_ARGS`, and a configuration with `run/np=N` reserves N ctest processors.
 
 #### ctest Labels and Test Names
 
 Labels: `analysis-manifest` (gate tests), `analysis-config` (case setup tests), `analysis-smoke`, `analysis-reference`, `module-<module>`, `addon-<name>`, `openfoam`. Example: `ctest -L module-genericmodules -j8`.
 
-Test names: `analysis_<manifest>_<id>[_<OpenFOAM version>]`, where the id tells the kind: `cfgNN` (pairwise), `negNN` (excluded combination, must be rejected), `regNN` (regression), `smkNN` (smoke), `evlNN` (evaluation features), `refNN` (reference).
+Test names: `analysis_<manifest>_<id>[_<OpenFOAM version>]`, where the id tells the kind: `cfgNN` (pairwise), `negNN` (excluded combination, must be rejected), `vioNN` (learned constraint, the input data must be rejected with its id), `regNN` (regression), `smkNN` (smoke), `evlNN` (evaluation features), `refNN` (reference).
