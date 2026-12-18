@@ -7,11 +7,18 @@ site_author: silentdynamics GmbH
 repo_url: https://github.com/hkroeger/insightcae
 repo_name: hkroeger/insightcae
 
+copyright: "&copy; silentdynamics GmbH"
+
 docs_dir: docs
 
 theme:
   name: material
+  custom_dir: overrides
   language: en
+  # fonts are self-hosted in docs/assets/fonts (no Google Fonts request)
+  font: false
+  logo: assets/img/sd-logo.png
+  favicon: assets/img/sd-logo.png
   features:
     - navigation.tabs
     - navigation.sections
@@ -24,15 +31,15 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: blue grey
-      accent: light blue
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: blue grey
-      accent: light blue
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -125,6 +132,10 @@ validation:
   absolute_links: warn
   unrecognized_links: warn
   anchors: warn
+
+# silentdynamics.de look, see overrides/ for banner and footer
+extra_css:
+  - assets/stylesheets/silentdynamics.css
 
 hooks:
   - hooks/toc.py

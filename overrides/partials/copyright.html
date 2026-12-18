@@ -1,0 +1,26 @@
+{#- Footer like https://silentdynamics.de (brand | legal | links); replaces Material's copyright line. -#}
+<div class="sd-footer">
+  <div>
+    <a class="sd-brand" href="https://silentdynamics.de/">
+      <img src="{{ 'assets/img/sd-logo.png' | url }}" alt="">
+      silentdynamics
+    </a>
+    <p>intelligent solutions for advanced simulations</p>
+    {% if config.copyright %}<p>{{ config.copyright }}</p>{% endif %}
+  </div>
+  <ul>
+    <li><a href="https://silentdynamics.de/en/impressum.html">Legal notice</a></li>
+    <li><a href="https://silentdynamics.de/en/datenschutz.html">Privacy policy</a></li>
+    <li><a href="https://silentdynamics.de/files/201412181011_agb.pdf">Terms and conditions</a></li>
+    <li><a href="https://silentdynamics.de/files/201707142325_insightcae_agb.pdf">Terms InsightCAE support</a></li>
+  </ul>
+  <ul>
+    <li><a href="https://silentdynamics.de/en/">silentdynamics.de</a></li>
+    <li><a href="https://silentdynamics.de/blog/">CAE Blog</a></li>
+    <li><a href="https://silentdynamics.de/en/kontakt.html">Contact</a></li>
+    {% if config.repo_url %}<li><a href="{{ config.repo_url }}">InsightCAE on GitHub</a></li>{% endif %}
+    {% if not config.extra.generator == false %}
+      <li class="sd-generator">Made with <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">Material for MkDocs</a></li>
+    {% endif %}
+  </ul>
+</div>
