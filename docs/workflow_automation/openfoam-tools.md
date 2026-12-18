@@ -2,7 +2,7 @@
 
 InsightCAE comes with a number of programs and scripts that help with OpenFOAM cases, whether they were created by a simulation app or not. Each program prints its full list of options with `--help`.
 
-The ParaView launchers `isofPV` and `isofPVRemote` are described in [Launching ParaView](openfoam-apps.md#launching-paraview). The OpenFOAM utilities, boundary conditions and function objects that InsightCAE adds to OpenFOAM itself are described in [Extensions to Backend Tools](../extensions_to_tools/insightcae-extensions.md).
+The ParaView launchers `isofPV` and `isofPVRemote` are described in [Launching ParaView](openfoam-apps.md#launching-paraview). The OpenFOAM utilities, boundary conditions and function objects that InsightCAE adds to OpenFOAM itself are described in [Extensions to Backend Tools](../extensions_to_tools/openfoam/index.md).
 
 The graphical programs (`isofCaseBuilder`, `isofCleanCase`, `isofExecutionManager`, `isofPlotTabular` and `isofManageFunctionObject`) are only available if InsightCAE was built with its GUI components; `isofCaseBuilder` is not available on Windows.
 

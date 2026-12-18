@@ -1,0 +1,85 @@
+# Graphical Editor ISCAD
+
+ISCAD is a graphical editor for InsightCAD scripts. It consists of a text editor for editing the script contents and a 3D view and some other elements for inspecting the resulting model. A screenshot is shown in the figure below.
+
+The model script is entered into the text editor widget right of the 3D display. Once a script shall be evaluated, it can be parsed by clicking in the button "Rebuild" or pressing Ctrl+Return. With Ctrl+Shift+Return, the model is rebuilt only up to the cursor position.
+
+After parsing the model, the following results are displayed:
+
+-   A list of all created feature symbols in the "Model Steps" list box. If the check box is checked, the 3D geometry is displayed in the 3D view.
+
+-   The values of all scalars and vectors in the "Variables" list box.
+
+    For each vector variable, a check box is displayed. If it is checked, the vector is interpreted as a point location and the point is shown in the 3D display window.
+
+-   All defined datums are listed in the "Datums" list box. Again, the check box controls, whether the datum is displayed in the 3D view.
+
+![image](screenshot_iscad.png){width="100%"}
+
+The editor contains a chat assistant, which creates and changes the script on request using a language model. It is described in [Chat Assistant](iscad-assistant.md).
+
+## Menu Functions and Shortcuts
+
+| Menu entry | Shortcut | Function |
+|---|---|---|
+| Model → Rebuild model | Ctrl+Return | parse and rebuild the whole model |
+| Model → Rebuild model up to cursor | Ctrl+Shift+Return | rebuild only the script part before the cursor |
+| Model → Insert feature... | Ctrl+F | dialog with all feature commands and their documentation; inserts the selected command |
+| Model → Insert imported STEP, IGES, BREP... | Ctrl+M | inserts an `import` command for a selected file |
+| Model → Insert model from library... | Ctrl+L | inserts a `loadmodel` command for a model from the library |
+| Model → Inspect model symbols... | Ctrl+I | shows the properties (values, points, datums, subshapes) of the features |
+| Model → Insert comment: new section... | Alt+S | inserts a section comment |
+| Model → Insert drawing... | Alt+D | creates a `DXF` drawing export with interactively defined views |
+| Model → Clear cache | | discards cached geometry |
+| View → Fit all | Ctrl+A | fit the model into the 3D view |
+| View → Standard views | Ctrl+X/Y/Z, Ctrl+Shift+X/Y/Z | view along +X/+Y/+Z or −X/−Y/−Z |
+| View → Clip at datum plane | | clip the display at a datum plane |
+| Measure → Measure point coordinates | Ctrl+P | pick a point and show its coordinates |
+| Measure → Distance between points | Ctrl+D | pick two points and insert a `Distance` measurement |
+| Measure → Curve diameter and center point | | pick a circular edge and measure it |
+| Selection → Select vertices/edges/faces/solids | | interactively pick entities in the 3D view and create a selection |
+| Editor → Increase/Decrease font size | Ctrl+Plus, Ctrl+Minus | change editor font size |
+
+## 3D Graphics Display
+
+### View Manipulation
+
+-   Dragging: Shift + mouse move
+
+-   Scaling: Ctrl + horizontal mouse move
+
+-   Rotating: Alt + mouse move
+
+### Model Navigation
+
+When hoovering the mouse pointer over a displayed feature in the 3D geometry window, it is highlighted. The highlighted feature is the one, which would be selected during subsequent mouse clicks.
+
+When the left mouse button is pressed, the highlighted feature is selected and all its contained reference points are displayed.
+
+When the right mouse button is pressed, a context menu for the selected feature is displayed.
+
+![image](screen_iscad_contextmenu_3d.png){width="33%"}
+
+The context menu provides these functions:
+
+-   The first entry is the feature name. When it is selected, the definition in the script editor is highlighted and the cursor jumps to it.
+
+-   "Insert name": inserts the name of the feature symbol at the cursor location
+
+-   "Export\...": Export the feature geometry to a file (BREP, STP, IGES, STL)
+
+## Text Editor
+
+When script code is entered into the text editor window, it is parsed in the background. Once this has been done successfully, some extensions of the context menu is available:
+
+-   Context menu on "Sketch" command:
+
+    ![image](screenshot_iscad_context_sketch.png){width="33%"}
+
+    When selecting the "Edit Sketch\..." entry, FreeCAD is launched and the sketch editor opened. If the FreeCAD-file or sketch inside it is not yet existing, they are created.
+
+-   Context menu on "loadmodel" command:
+
+    ![image](screenshot_iscad_context_loadmodel.png){width="33%"}
+
+    When selecting the "Edit Model\..." entry, another instance of iscad is launched with the specified model script loaded.

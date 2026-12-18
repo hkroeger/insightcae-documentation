@@ -15,6 +15,7 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.indexes
     - navigation.top
     - navigation.footer
     - search.highlight
@@ -37,14 +38,15 @@ theme:
         name: Switch to light mode
 
 nav:
-  - Home: README.md
+  - Home: index.md
+  - Introduction: introduction.md
   - Installation:
       - Linux (Package): installation/linux.md
       - Windows: installation/windows.md
       - Building from Source: installation/from-source.md
   - User Guide:
       - Workflow Automation:
-          - Overview: workflow_automation/index.md
+          - workflow_automation/index.md
           - Writing Analyses: workflow_automation/writing-analyses.md
           - Workbench GUI: workflow_automation/workbench.md
           - Remote Execution: workflow_automation/remote-execution.md
@@ -54,12 +56,78 @@ nav:
           - OpenFOAM Tools: workflow_automation/openfoam-tools.md
           - Feature Edges with Blender: workflow_automation/feature-edges-blender.md
       - CAD (ISCAD):
-          - Language Guide: cad/insightcad.md
-          - Command Reference: cad/iscad-reference.md
+          - cad/index.md
+          - Submodels and Subassemblies: cad/submodels.md
+          - Symbol Definition:
+              - Scalars: cad/symbols/scalars.md
+              - Vectors: cad/symbols/vectors.md
+              - Datums: cad/symbols/datums.md
+              - Features: cad/symbols/features.md
+          - Feature Commands: cad/feature-commands.md
+          - Shape Selection: cad/shape-selection.md
+          - Postprocessing Actions: cad/postprocessing.md
+          - Graphical Editor ISCAD: cad/iscad-editor.md
           - Chat Assistant: cad/iscad-assistant.md
-      - Extensions to Backend Tools: extensions_to_tools/insightcae-extensions.md
+          - Command Reference:
+              - cad/reference/index.md
+              - 1D Primitives: cad/reference/curves.md
+              - 2D Primitives: cad/reference/faces.md
+              - 3D Primitives: cad/reference/solids.md
+              - Construction from Sections and Paths: cad/reference/construction.md
+              - Sketches: cad/reference/sketches.md
+              - Import and Submodels: cad/reference/import.md
+              - Boolean Operations and Modification: cad/reference/booleans.md
+              - Transformation and Patterns: cad/reference/transformations.md
+              - Postprocessing Actions:
+                  - cad/reference/postprocessing/index.md
+                  - File Export: cad/reference/postprocessing/file-export.md
+                  - Drawing Export: cad/reference/postprocessing/drawing-export.md
+                  - Mesh Generation: cad/reference/postprocessing/mesh-generation.md
+                  - Measurements and Reports: cad/reference/postprocessing/measurements.md
+              - Documentation Statements: cad/reference/doc-statements.md
+      - Extensions to Backend Tools:
+          - OpenFOAM:
+              - extensions_to_tools/openfoam/index.md
+              - Boundary Conditions: extensions_to_tools/openfoam/boundary-conditions.md
+              - Function Objects: extensions_to_tools/openfoam/function-objects.md
+              - fvOptions and Rigid Body Motion: extensions_to_tools/openfoam/fvoptions.md
+              - Turbulence Models: extensions_to_tools/openfoam/turbulence-models.md
+              - Discretization Schemes: extensions_to_tools/openfoam/schemes.md
+              - Solvers: extensions_to_tools/openfoam/solvers.md
+              - Utilities:
+                  - extensions_to_tools/openfoam/utilities/index.md
+                  - Initialization: extensions_to_tools/openfoam/utilities/initialization.md
+                  - Field Manipulation and Mapping: extensions_to_tools/openfoam/utilities/field-manipulation.md
+                  - Mesh Manipulation: extensions_to_tools/openfoam/utilities/mesh-manipulation.md
+                  - Surface and Feature Edge Tools: extensions_to_tools/openfoam/utilities/surface-tools.md
+                  - Evaluation: extensions_to_tools/openfoam/utilities/evaluation.md
+              - Support Libraries: extensions_to_tools/openfoam/support-libraries.md
   - Tutorials: tutorials/insightcae-tutorials.md
-  - Developer Guide: api/insightcae-api.md
+  - Developer Guide:
+      - api/index.md
+      - Building from the Sources: api/building.md
+      - Snapshots of a Build: api/snapshots.md
+      - InsightCAE Toolkit:
+          - api/toolkit/index.md
+          - Creating an Analysis: api/toolkit/analyses.md
+          - Defining Parameters (PDL): api/toolkit/pdl.md
+          - OpenFOAM-Based Analyses: api/toolkit/openfoam-analyses.md
+          - Supplemented Input Data (SID): api/toolkit/sid.md
+          - Coordinate Systems: api/toolkit/coordinate-systems.md
+      - Testing:
+          - api/testing/index.md
+          - Analysis Feature Tests: api/testing/feature-tests.md
+          - Feature Manifest Reference: api/testing/feature-manifest-reference.md
+
+validation:
+  omitted_files: warn
+  not_found: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+hooks:
+  - hooks/toc.py
 
 markdown_extensions:
   - admonition

@@ -5,49 +5,37 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 endif()
 
 find_program(PANDOC pandoc)
+find_package(Python3 COMPONENTS Interpreter)
 
-if(PANDOC)
+if(PANDOC AND Python3_FOUND)
+    # page order comes from the nav in mkdocs.yml (same as the web site)
     set(DOC_BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs)
+    file(GLOB_RECURSE DOC_SOURCES CONFIGURE_DEPENDS ${DOC_BASE}/*.md)
+    set(DOC_COMBINED ${CMAKE_CURRENT_BINARY_DIR}/insightcae-manual.md)
 
-    set(DOC_SOURCES
-        ${DOC_BASE}/introduction.md
-        ${DOC_BASE}/installation/linux.md
-        ${DOC_BASE}/installation/windows.md
-        ${DOC_BASE}/installation/from-source.md
-        ${DOC_BASE}/workflow_automation/index.md
-        ${DOC_BASE}/workflow_automation/writing-analyses.md
-        ${DOC_BASE}/workflow_automation/workbench.md
-        ${DOC_BASE}/workflow_automation/remote-execution.md
-        ${DOC_BASE}/workflow_automation/analyze.md
-        ${DOC_BASE}/workflow_automation/result-sets.md
-        ${DOC_BASE}/workflow_automation/openfoam-apps.md
-        ${DOC_BASE}/workflow_automation/openfoam-tools.md
-        ${DOC_BASE}/workflow_automation/feature-edges-blender.md
-        ${DOC_BASE}/extensions_to_tools/insightcae-extensions.md
-        ${DOC_BASE}/cad/insightcad.md
-        ${DOC_BASE}/tutorials/insightcae-tutorials.md
-        ${DOC_BASE}/api/insightcae-api.md
+    add_custom_command(
+        OUTPUT ${DOC_COMBINED}
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/assemble_manual.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/mkdocs.yml
+            ${DOC_COMBINED}
+        DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/mkdocs.yml
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/assemble_manual.py
+            ${DOC_SOURCES}
+        COMMENT "Assembling InsightCAE manual from mkdocs.yml nav"
+        VERBATIM
     )
-
-    set(DOC_RESOURCE_PATHS
-        ${DOC_BASE}
-        ${DOC_BASE}/installation
-        ${DOC_BASE}/workflow_automation
-        ${DOC_BASE}/cad
-	${DOC_BASE}/extensions_to_tools
-	${DOC_BASE}/api
-    )
-    list(JOIN DOC_RESOURCE_PATHS ":" DOC_RESOURCE_PATH_ARG)
 
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/insightcae-manual.pdf
         COMMAND ${PANDOC}
-            ${DOC_SOURCES}
+            ${DOC_COMBINED}
             --toc
             --pdf-engine=xelatex
-            --resource-path=${DOC_RESOURCE_PATH_ARG}
+            --resource-path=${DOC_BASE}
             -o ${CMAKE_CURRENT_BINARY_DIR}/insightcae-manual.pdf
-        DEPENDS ${DOC_SOURCES}
+        DEPENDS ${DOC_COMBINED}
         COMMENT "Building InsightCAE manual PDF with pandoc"
         VERBATIM
     )
@@ -56,5 +44,5 @@ if(PANDOC)
         DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/insightcae-manual.pdf
     )
 else()
-    message(STATUS "pandoc not found -- PDF manual target will not be available")
+    message(STATUS "pandoc or python3 not found -- PDF manual target will not be available")
 endif()

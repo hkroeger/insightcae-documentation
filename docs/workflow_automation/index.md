@@ -2,7 +2,7 @@
 
 InsightCAE is built on top of available open-source engineering analysis tools. Closed-source tools could be used as well. By far the most used tool is the CFD software OpenFOAM.
 
-Some tasks need custom extensions to these tools. InsightCAE contains a selection of such extensions, which are included in the distribution packages (see [Extensions to Backend Tools](../extensions_to_tools/insightcae-extensions.md)).
+Some tasks need custom extensions to these tools. InsightCAE contains a selection of such extensions, which are included in the distribution packages (see [Extensions to Backend Tools](../extensions_to_tools/openfoam/index.md)).
 
 The core of the project is the **toolkit library**. It implements the central classes of the workflow management: parameter set storage and tools, and result set storage and tools. The toolkit library also keeps the list of available analysis modules, which can be extended at run time by add-ons.
 

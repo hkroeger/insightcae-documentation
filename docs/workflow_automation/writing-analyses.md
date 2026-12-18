@@ -51,4 +51,4 @@ On startup, InsightCAE looks for files named `*.module` in
 
 Each file contains a line `library <FILENAME>`, where `<FILENAME>` is the name of the shared library. All these libraries are loaded, and their analyses become available in the workbench and in all other InsightCAE tools. Use `analyze --list-libraries` to check which libraries were found and loaded.
 
-Parameter sets of C++ analyses are usually written in the Parameter Definition Language (PDL) inside the analysis header. For a guide to building your own add-on library, see the [Developer Guide](../api/insightcae-api.md).
+Parameter sets of C++ analyses are usually written in the Parameter Definition Language (PDL) inside the analysis header. For a guide to building your own add-on library, see the [Developer Guide](../api/index.md).
