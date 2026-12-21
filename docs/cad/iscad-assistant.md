@@ -52,6 +52,10 @@ The assistant works with the following tools. It decides itself, which ones it u
 | `read_script` | read the script (or a range of lines) from the editor |
 | `edit_script` | replace a unique text passage of the script |
 | `write_script` | replace the complete script (only for new models or complete rewrites) |
+
+Edits are checked before they are applied: an edit, which would make a correctly parsing script unparsable, is rejected and the model gets the parser error instead (the script stays unchanged). Scripts, which did not parse before (e.g. when the assistant is asked to fix them), are changed anyway, and the model is told whether they parse now.
+
+For the first request of a conversation, the assistant looks up the most similar scripts in its example library (`share/iscad-assistant-examples`, short commented models of plates, hole patterns, revolutions, fillets, selections and others) and adds up to two of them to the request. Small models copy the syntax of a fitting example much more reliably than they apply the reference documentation.
 | `rebuild` | rebuild the model (or the script up to a line), returns errors with line and column. Postprocessing actions which write files are not executed. |
 | `list_commands`, `command_help` | signature and documentation of the feature commands |
 | `list_library_models`, `read_library_model` | models of the ISCAD model library, used as examples |
@@ -87,6 +91,9 @@ The environment variable `ANTHROPIC_API_KEY` takes precedence over the key enter
 | Context length | context window of the model on the server in tokens (Ollama: `OLLAMA_CONTEXT_LENGTH`, shown by `ollama ps`), 0: unknown. The assistant warns, when the conversation comes close to it. |
 | Prices | USD per million input, cached input and output tokens, for the cost display (leave at 0 for local models) |
 | The model accepts images | enables the `view_model` tool. Only check this for models with image input, otherwise the requests fail. |
+| Additional request parameters | JSON object, which is added to each request, e.g. `{"temperature": 0.2}` or, for gpt-oss on the llama.cpp server, `{"chat_template_kwargs": {"reasoning_effort": "high"}}` |
+
+**Fetch models** also asks a llama.cpp server for its context size and fills in the context length.
 
 The model must support tool calling (function calling).
 
@@ -97,6 +104,7 @@ The model must support tool calling (function calling).
 | System prompt | how much of the ISCAD documentation is given to the model: the full language and command reference (about 20000 tokens), the language reference without the command list (about 11000 tokens), none (the model then relies on `command_help`), or **on demand**: only the essentials of the language and a table of contents of the documentation (about 4500 tokens); the model reads further sections with the tool `read_reference` when it needs them |
 | Tools | all tools, or a basic set (read, edit, write, rebuild, command help, inspect, read reference) for small models, which are confused by many tools |
 | Show the system prompt in the chat | shows the instructions and documentation given to the model, and the offered tools, at the beginning of a conversation (in small, light gray text). Off by default. |
+| Add similar examples | adds up to two fitting scripts of the example library to the first request (on by default) |
 
 With Claude, use the full reference: it is cached after the first request and costs little. For local models with a small context window, use the on-demand reference.
 
@@ -130,12 +138,17 @@ Settings in the assistant for small local models: tools **basic**, system prompt
 ### Ollama
 
 ```bash
-OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=16384 ollama serve
-ollama pull qwen3-coder:30b
+OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=32768 \
+OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=30m ollama serve
+ollama pull gpt-oss:20b
 ```
 
 !!! warning
-    Ollama uses a small context window by default and **silently truncates** longer input. The system prompt of the assistant is then cut off, and tool calls fail. Always set `OLLAMA_CONTEXT_LENGTH` (16384 or more). The quantized context cache (`OLLAMA_KV_CACHE_TYPE=q8_0`) halves its memory consumption.
+    Ollama uses a small context window by default and **silently truncates** longer input. The system prompt of the assistant is then cut off, and tool calls fail. Always set `OLLAMA_CONTEXT_LENGTH`: with the on-demand reference, the system prompt alone has about 8000 tokens and a request grows to about 15000 tokens, so use 32768. The quantized context cache (`OLLAMA_KV_CACHE_TYPE=q8_0`) halves its memory consumption.
+
+-   `OLLAMA_NUM_PARALLEL=1`: the assistant sends one request at a time; parallel slots only take memory.
+-   `OLLAMA_KEEP_ALIVE`: keeps the model loaded between requests. Then the server can reuse the processed system prompt (prompt cache) instead of processing it again with each step.
+-   `ollama ps` shows, whether the model runs completely on the GPU. If a part runs on the CPU, generation becomes much slower; for mixture-of-experts models the llama.cpp server is then the better choice.
 
 In the assistant settings, select the server preset "Ollama" and use **Fetch models**.
 
@@ -143,14 +156,19 @@ In the assistant settings, select the server preset "Ollama" and use **Fetch mod
 
 For mixture-of-experts models on a small GPU, the llama.cpp server is usually faster than Ollama, because it can keep exactly the expert weights in system RAM and everything else on the GPU:
 
+Example: gpt-oss-20b on a GPU with 12 GB (tested with an RTX 5070 Ti laptop GPU, Vulkan backend):
+
 ```bash
-llama-server -m Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf --jinja \
-    -c 16384 -ngl 99 --n-cpu-moe 40 -fa on \
-    --cache-type-k q8_0 --cache-type-v q8_0 --port 8080
+llama-server -hf ggml-org/gpt-oss-20b-GGUF -hff gpt-oss-20b-MXFP4.gguf \
+    --jinja -c 32768 -np 1 -fa on --host 0.0.0.0 --port 8080
 ```
 
--   `--jinja` is required for tool calling.
--   `--n-cpu-moe` is the number of layers, whose experts stay in system RAM. Decrease it, until the GPU memory is almost full: the more runs on the GPU, the faster.
+-   `--jinja` is required for tool calling. llama.cpp then also constrains the tool calls of the model to valid JSON.
+-   `-hf <repository>` downloads the model from Hugging Face. Give the file with `-hff`: repositories may contain further files (e.g. small draft models for speculative decoding), which cannot be loaded as model.
+-   `-c 32768` is the context size, `-np 1` uses a single slot (the assistant sends one request at a time, and the prompt cache is reused).
+-   Recent versions fit the model to the free GPU memory automatically and keep the rest in system RAM. Do not force all layers onto the GPU with `-ngl 99` if the model is almost as large as the GPU memory: the context cache then does not fit anymore. Alternatively, give `-ngl 99 --n-cpu-moe <n>`: the experts of n layers stay in system RAM (each layer of gpt-oss-20b about 0.4 GB).
+-   The first lines of the log show the backend: `loaded CPU backend` only means, that llama.cpp runs without GPU. Distribution packages often contain only the CPU backend; install the Vulkan or CUDA backend package of the distribution (Debian/Ubuntu: `apt search libggml`) or build llama.cpp with `-DGGML_CUDA=ON`. The log then lists the GPU and its free memory.
+-   On notebooks with hybrid graphics, let the desktop run on the integrated GPU, so that the whole memory of the dedicated GPU is free for the model.
 -   The option names change between llama.cpp versions; check `llama-server --help`.
 
 In the assistant settings, select the server preset "llama.cpp server".
@@ -198,6 +216,10 @@ iscad-assistant-eval --provider openai --base-url http://localhost:11434/v1 \
 | `--repeat <n>` | run every task n times (results vary between runs) |
 | `--max-steps <n>` | maximum number of model responses per task (default 40) |
 | `--timeout <s>` | maximum time per task (default 900 s; increase for slow local models) |
+| `--extra-request <json>` | OpenAI compatible server: additional request parameters (as in the settings dialog) |
+| `--examples <n>` | number of similar examples added to the first request (default 2, 0: none) |
+| `--show-examples` | print the examples selected for each task and exit |
+| `--check-examples` | build all scripts of the example library and print their components and exit |
 | `--build-timeout <s>` | maximum time of a single model build or inspection (default 120 s); degenerate geometry can make the geometry kernel hang |
 | `--out <prefix>` | output file names |
 

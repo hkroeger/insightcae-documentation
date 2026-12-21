@@ -76,6 +76,8 @@ The parameters are numbered starting from 0 in the order they are given after th
 near_faces = c?faces('dist(CoG, %m0) < %d1', 10*EZ, 5);
 ```
 
+The symbols of the script (e.g. `L`, `EZ` or other features) are **not** known inside the command string: the string only knows the quantities of the shapes and the parameters. Pass script values as parameters, e.g. `faces('CoG.z > %d0', 0.9*H)` instead of `faces('CoG.z > 0.9*H')`.
+
 ## Vertices
 
 There are no special boolean functions or operators for vertices.

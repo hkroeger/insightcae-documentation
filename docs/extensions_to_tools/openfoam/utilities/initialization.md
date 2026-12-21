@@ -23,13 +23,42 @@ Further options set the phase names, the fluid properties (`-cpl`, `-hfg`, `-rho
 
 ## initializeTurbulenceFields
 
-Initializes the turbulence fields from the local velocity, a turbulence intensity `I` and a length scale `L`: k = 1.5·I²·|U|², ε = Cμ^0.75·k^1.5/L, ω = √k/(Cμ^0.75·L), νt = Cμ·k²/ε. Only the fields selected by the flags are overwritten.
+Initializes the internal field of all turbulence fields found in the latest time directory from the local velocity, a turbulence intensity `I` (default 0.05) and a turbulent viscosity ratio νt/ν (default 10):
+
+| Field | Value |
+|---|---|
+| `k` | 1.5·I²·max(\|U\|, U_min)² |
+| `nut` | (νt/ν)·ν |
+| `epsilon` | Cμ·k²/νt |
+| `omega` | k/νt |
+| `nuTilda` | χ·ν with χ⁴/(χ³+c_v1³) = νt/ν (Spalart-Allmaras) |
+| `R` | ⅔·k·**I** |
+
+The boundary conditions are left unchanged. The viscosity ν is read from `constant/transportProperties` or `constant/physicalProperties`, unless `-nu` is given. U_min defaults to 1 % of the maximum velocity magnitude and keeps the turbulence quantities positive in stagnant regions. The switches `-k`, `-epsilon`, `-omega`, `-nut`, `-nuTilda` and `-R` exclude the respective field.
+
+With `-wallCells`, the cells next to wall patches and the face values on the walls are additionally set consistent with the log law. The friction velocity is estimated from the tangential near-wall velocity relative to the wall, assuming a constant y⁺ (`-yPlus`, default 300). Here y is the wall distance of the cell centre, κ = 0.41 and E = 9.8:
+
+| Field | Wall nearest cell | Wall face |
+|---|---|---|
+| u_τ | κ·\|U_t\|/ln(E·y⁺) | |
+| `k` | u_τ²/√Cμ | same |
+| `epsilon` | u_τ³/(κ·y) | same |
+| `omega` | u_τ/(√Cμ·κ·y) | same |
+| `nut` | κ·u_τ·y | ν·(y⁺_w·κ/ln(E·y⁺_w) − 1), with y⁺_w = u_τ·y/ν (0 in the viscous sublayer) |
+| `nuTilda` | from νt as above | unchanged |
+| `R` | ⅔·k·**I** | same |
+
+Cells with several wall faces get the average. Face values are written only for patch fields of a wall function type (`*WallFunction*`); other wall conditions, such as `fixedValue 0`, are kept.
+
+With `-smooth <n>`, every initialized quantity is smoothed by n sweeps of a Laplacian filter, which interpolates to the faces and averages back to the cells. During the smoothing, the boundaries act as zero-gradient, and coupled and processor patches exchange values. With `-wallCells`, the wall nearest cells stay fixed, so their log-law values blend smoothly into the interior. Each quantity is smoothed on its own, so after smoothing, epsilon and omega are no longer exactly consistent with k and νt.
 
 ```bash
-initializeTurbulenceFields <I> <L> [-k] [-epsilon] [-omega] [-nut]
+initializeTurbulenceFields [-I <I>] [-nutByNu <ratio>] [-nu <nu>] [-Umin <U>] \
+    [-wallCells [-yPlus <y+>]] [-smooth <n>] \
+    [-k] [-epsilon] [-omega] [-nut] [-nuTilda] [-R] [-parallel]
 ```
 
-Used by the toolkit to initialize RANS cases.
+The toolkit calls it after the potential flow initialization (`runPotentialFoam`, i.e. `run/potentialinit`), so that the turbulence fields match the potential flow velocity field.
 
 ## perturbU
 
