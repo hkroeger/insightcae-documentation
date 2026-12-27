@@ -40,8 +40,8 @@ gmsh("c.med") << c
      L = (10 0.1)
      linear
      faceGroups(
-      lo_f = c?faces('isPlane&&minimal(CoG.x)')
-      up_f = c?faces('isPlane&&maximal(CoG.x)')
+      lo_f = c?faces(isPlane && minimal(CoG.x))
+      up_f = c?faces(isPlane && maximal(CoG.x))
      )
 ;
 ```

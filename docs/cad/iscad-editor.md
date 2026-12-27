@@ -68,6 +68,23 @@ The context menu provides these functions:
 
 -   "Export\...": Export the feature geometry to a file (BREP, STP, IGES, STL)
 
+### Picking Vertices, Edges, Faces and Solids
+
+With "Selection → Select vertices/edges/faces/solids", entities of one feature are picked with the left mouse button. The right mouse button finishes the selection and opens a list of selection expressions, which select exactly the picked entities. Each expression has been parsed and checked against the current model.
+
+The expressions are sorted by their robustness against changes of the model: the first ones use rule terms, which stay valid when the topology changes (e.g. when other features are added), such as
+
+-   named subshape sets of the feature: `E?faces frontFace`
+-   surface or curve type and orientation: `B?faces(normal.z > 0.999)`, `B?edges(isLine && angleMag(end-start, [0, 0, 1]) < 0.001)`
+-   extremal values: `B?faces(maximal(CoG.z))`, `B?faces(isCylinder)?faces(minimal(CoG.x))`
+-   script variables: `B?faces(cylRadius ~ r2 {1e-05})`
+-   faces of edges: `B?edges(isPartOfFace(B?faces(normal.z > 0.999)))`
+-   subshapes of the features, from which the feature was built: `B?faces(isCylinder && isCoincident(H1?allfaces))`
+
+Thresholds (`CoG.z > 0.8`) and point locations (`dist(CoG, [1, 0, 1]) < 0.5`) are used only, if nothing better is found. The last entry selects by subshape IDs (`B?fid=(7)`), which change with every topological change of the model.
+
+The chosen expression is inserted into the notepad.
+
 ## Text Editor
 
 When script code is entered into the text editor window, it is parsed in the background. Once this has been done successfully, some extensions of the context menu is available:
