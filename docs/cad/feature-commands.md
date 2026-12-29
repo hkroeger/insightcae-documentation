@@ -11,7 +11,7 @@ There is a large number of feature commands for creating and modifying geometry.
 | Sketches | Sketch, ConstrainedSketch |
 | Import and submodels | import, STL, FreeCADModel, SailCut3D, loadmodel, for, asModel |
 | Boolean and modification | MergeSolids, Compound, Fillet, Chamfer, Cutaway, CutUp, Split, Partition, SplitSurface, GlueFaces, StitchedShell, StitchedCompound, StitchedSolid, FixShape, Projected, ProjectedOutline |
-| Transformation and patterns | Transform, Rotate, Place, RefPlace, AlignWithBoundingBox, InhomScale, Mirror, FlipX, FlipY, FlipXY, LinearPattern, CircularPattern, CurvePattern, Exploded |
+| Transformation and patterns | Transform, Rotate, Place, Mount, RefPlace, AlignWithBoundingBox, InhomScale, Mirror, FlipX, FlipY, FlipXY, LinearPattern, CircularPattern, CurvePattern, Exploded |
 
 Some frequently used commands are shown below.
 

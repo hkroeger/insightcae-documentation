@@ -6,7 +6,12 @@ Paths are parameter paths with two extensions:
 * below a selectable subset, the next segment is the **key of the alternative**: `geometry/verticalPlacement/atHeight/height`;
 * below an array, the next segment is the **element index**: `mesh/refinementZones/0/geometry`.
 
-A feature below an alternative or array element is only active when its parent has a matching value. The generator handles this automatically, so you don't write constraints for it. Only element `0` of an array is described, and its features are active for `#1` and `#2`. The values of an array feature are explained in [Feature Values](#feature-values).
+A feature below an alternative or array element is only active when its parent has a matching value. The generator handles this automatically, so you don't write constraints for it. Element `0` of an array is described by the array prototype, and its features are active for `#1` and `#2`. The values of an array feature are explained in [Feature Values](#feature-values).
+
+Further elements of the base parameter set (and of the alternatives files) can be addressed by their index as well, e.g. `geometry/1/role`. Element i is active when the array has more than i elements. Unlike the switches of element `0`, those of further elements need not be classified: list only the ones you want to vary. This is meant for arrays whose elements have fixed tasks, e.g. the geometry pieces of a channel (wall, inlet, outlet, insert), where the cardinality is ignored and individual pieces change their role.
+
+* The elements of a labeled array are ordered by their labels, not by their position in the file: with the labels `wall`, `inlet`, `outlet` and `insert`, `inlet` is element `0`, `insert` `1`, `outlet` `2` and `wall` `3`. `isAnalysisFeatureManifest list` shows the paths of the elements, which the default parameters contain.
+* A switch below an ignored (or otherwise not varied) parent has the value of the base. If that parent lies below an alternative which the base does not select, its value is taken from the alternatives files, as soon as a configuration selects the alternative (e.g. an ignored array of thermal boundary conditions below `thermalTreatment/solve`).
 
 ## Manifest Format
 

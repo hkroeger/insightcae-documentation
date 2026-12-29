@@ -34,7 +34,7 @@ insight_register_analysis_manifests(<module> test/features [REQUIRES_MODULES <m>
 | Module | Manifest directory | Contents |
 |---|---|---|
 | `toolkit` | `src/toolkit/openfoam/test/features` | abstract manifest `OpenFOAMAnalysis`, inherited by all OpenFOAM analyses |
-| `genericmodules` | `src/modules/generic/test/features` | "Numerical Wind Tunnel" |
+| `genericmodules` | `src/modules/generic/test/features` | "Numerical Wind Tunnel", "Internal Pressure Loss" |
 | `testcases` | `src/modules/testcases/test/features` | "Parallel Efficiency" |
 | `dummies` | `src/addons/insight-dummies/test/features` | add-on example: "Dummy Analysis" and a fragment for "Numerical Wind Tunnel" |
 | `fmu` | `src/addons/insight-fmu/test/features` | add-on insight-fmu |
@@ -77,7 +77,7 @@ insight_register_analysis_manifests(genericmodules test/features)
 As long as the directory doesn't contain a manifest for an analysis of the module, list the analysis in `test/features/NOT_YET_COVERED`, one per line, with a reason:
 
 ```
-"Internal Pressure Loss"   needs a base with inlet/outlet geometry pieces; manifest pending
+"FileTemplate"   needs a template case; manifest pending
 ```
 
 The gate test fails for analyses that are neither covered nor listed there.

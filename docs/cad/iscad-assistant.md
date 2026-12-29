@@ -14,6 +14,7 @@ No training of the model is required. The assistant receives the ISCAD language 
 Every model window has an **Assistant** tab next to the Notepad (right of the script editor). Each model window has its own conversation.
 
 -   Type your request into the input field and press **Enter** (Shift+Enter starts a new line).
+-   **Images** (photos, sketches, drawings) can be attached to a request: with the **Image...** button, by pasting an image or an image file (Ctrl+V) or by dragging image files into the input field. The attached images are shown as thumbnails above the input field (click one to remove it) and are sent with the next request, e.g. "Create a parametric model of the part in the photo". Large images are scaled down to 1568 pixels. This requires a model with image input (Claude; for local models, check *The model accepts images* in the settings).
 -   While the assistant works, its progress is shown in the conversation: text, tool calls (e.g. `edit_script ✓`, `rebuild ✗` with the error message) and images of the 3D view.
 -   The script editor is read-only during this time. **Stop** interrupts the assistant.
 -   All changes of one request form **a single undo step**: Ctrl+Z in the script editor reverts everything the assistant changed for the last request.
@@ -61,7 +62,7 @@ For the first request of a conversation, the assistant looks up the most similar
 | `list_library_models`, `read_library_model` | models of the ISCAD model library, used as examples |
 | `list_symbols` | all scalars, vectors, datums and features of the built model with their values |
 | `inspect_feature` | topology, volume, surface area, bounding box, center of gravity, subfeatures and named values of a built feature |
-| `view_model` | renders the 3D view from a given direction (optionally with a highlighted feature) and returns the image. Your own view is restored afterwards. Only available for models which accept images. |
+| `view_model` | renders the 3D view from a given direction (optionally with a highlighted feature) and returns the image. Only the feature geometry is shown (datum planes, axes, points and vectors are hidden). Your own view is restored afterwards. Only available for models which accept images. |
 
 ## Settings
 
@@ -90,7 +91,7 @@ The environment variable `ANTHROPIC_API_KEY` takes precedence over the key enter
 | Max. output tokens | limit per response, 0: server default |
 | Context length | context window of the model on the server in tokens (Ollama: `OLLAMA_CONTEXT_LENGTH`, shown by `ollama ps`), 0: unknown. The assistant warns, when the conversation comes close to it. |
 | Prices | USD per million input, cached input and output tokens, for the cost display (leave at 0 for local models) |
-| The model accepts images | enables the `view_model` tool. Only check this for models with image input, otherwise the requests fail. |
+| The model accepts images | enables the `view_model` tool (and suppresses the warning when images are attached to a request). Only check this for models with image input, otherwise the requests fail. |
 | Additional request parameters | JSON object, which is added to each request, e.g. `{"temperature": 0.2}` or, for gpt-oss on the llama.cpp server, `{"chat_template_kwargs": {"reasoning_effort": "high"}}` |
 
 **Fetch models** also asks a llama.cpp server for its context size and fills in the context length.
@@ -175,7 +176,7 @@ In the assistant settings, select the server preset "llama.cpp server".
 
 ## Data Privacy
 
-With each request, the following data is sent to the configured server: the ISCAD documentation (system prompt), the conversation, the model script (complete or in parts), the results of the tool calls (e.g. error messages, dimensions, names of library models) and, if enabled, images of the 3D view.
+With each request, the following data is sent to the configured server: the ISCAD documentation (system prompt), the conversation, the model script (complete or in parts), the results of the tool calls (e.g. error messages, dimensions, names of library models), images you attach to a request and, if enabled, images of the 3D view.
 
 When using a hosted service, this data leaves your computer. Check whether this is permitted for the model you are working on. With a local server, all data stays on your computer.
 
@@ -252,6 +253,7 @@ The supplied tasks cover the categories *create* (new models), *modify* (changes
 | `id`, `category`, `description` | identification |
 | `prompt` | the request to the assistant |
 | `script` or `script_file` | the initial script (inline, or a file relative to the task file) |
+| `images` | images attached to the request (JPEG, PNG, WebP or GIF files relative to the task file; needs a model with image input) |
 | `start_builds` | `false` for tasks, whose initial script is broken on purpose |
 | `solution`, `solution_answer` | reference solution (script and answer), used by `--validate` |
 | `max_steps` | step limit for this task |
@@ -260,12 +262,14 @@ The supplied tasks cover the categories *create* (new models), *modify* (changes
 | Check | Parameters | Passes, if |
 |---|---|---|
 | `builds` | | the final script builds without error |
-| `feature` | `feature` (name or `*` for any feature, `component`: only components), `volume`, `area`, `bbox_size`, `bbox_min`, `bbox_max`, `cog`, `n_solids`, `n_faces` | the feature has all given properties |
+| `feature` | `feature` (name or `*` for any feature, `component`: only components), `volume`, `area`, `bbox_size`, `bbox_min`, `bbox_max`, `cog`, `n_solids`, `n_faces`, ranges `n_solids_range`, `n_faces_range`, `largest_dim_range` (`[min, max]`), `sorted_bbox_ratios` (`[[min, max], [min, max]]`: second and third largest bounding box dimension divided by the largest, independent of the orientation) | the feature has all given properties |
 | `feature_count` | `min`, `max`, `component` | the number of built features is in range |
 | `scalar` | `name`, `value` | the scalar symbol has the value |
 | `script_contains`, `script_not_contains` | `text` | the script contains (not) the text |
 | `script_matches`, `script_not_matches` | `regex` | the script matches (not) the regular expression |
 | `script_unchanged` | | the script was not modified |
+| `script_match_count` | `regex`, `min`, `max` | the number of matches of the regular expression is in range (e.g. number of numeric parameters) |
+| `parameter_variation` | `parameter`, `factor` (default 1.2), `feature`, `largest_dim_rate` (`[min, max]`), `allow_proportional` (default true) | the definition `parameter = <number>;` is scaled, the model still builds and the change of the largest dimension of the feature per change of the parameter is in range (or, with `allow_proportional`, the whole feature scales with the parameter); the script is restored afterwards |
 | `answer_number` | `value` | the final answer contains the number |
 | `answer_contains` | `text` | the final answer contains the text (case insensitive) |
 

@@ -25,6 +25,27 @@ Place( <feature:base>, <feature:other_place> )
 
 Places the feature base in a new coordinate system. The new origin is at point p0, the new x-axis along vector ex and the new z-direction is ez. Optionally, the point refpt is made coincident with p0 instead of the origin. With the second form, the placement is copied from another Place-feature other_place.
 
+## Mount
+
+```cpp
+Mount( <feature:part>, <datum:from>, <datum:to> [, rotate <scalar:angle>] [, offset <scalar:distance>] [, flip] )
+```
+
+Moves the feature part such that its frame `from` coincides with the frame `to`: origin onto origin, normal onto normal and x direction onto x direction. Frames are datum planes, typically the mounting frame of a part, which implements an [interface](../submodels.md#interfaces) (e.g. `screw%mount`). If a datum is an axis instead, an arbitrary x direction is used (sufficient for rotationally symmetric parts). The options have to be given in the order shown:
+
+* `rotate`: the target frame is rotated about its normal by the given angle,
+* `offset`: the target frame is shifted along the normal of `to` by the given distance,
+* `flip`: the normal of the target frame is reversed, e.g. if a frame does not follow the convention of the [library interfaces](../submodels.md#interfaces-of-the-model-library) (normal = outward normal of the surface, onto which the part is mounted).
+
+All subshapes and datums of the part are moved along, so that e.g. the tool for a matching hole can be used directly:
+
+```cpp
+s = loadmodel(ScrewDINHexa, Dn=8) implements Screw;
+top = SPlane([25,25,0], EZ, EY);
+ms = Mount(s, s%mount, top);
+plate: Box(O, 50*EX, 50*EY, -10*EZ) - ms.throughhole;
+```
+
 ## RefPlace
 
 ```cpp

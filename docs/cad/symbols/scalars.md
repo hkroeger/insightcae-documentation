@@ -34,6 +34,7 @@ Supported operations are listed in the [table below](#tab:iscad_algebra).
 | `neg(<scalar>)` | step function: 1 if x<0, else 0 |
 | `volume(<feature>)` | volume of feature |
 | `surfacearea(<feature>)` | surface area of feature |
+| `projectedarea(<feature>, <vector:dir> [, accuracy <scalar>])` | projected (shadow) area of feature in direction dir; overlapping parts are counted once, works also for STL and OpenFOAM patches; accuracy: relative strip width (default 1e-3) |
 | `cumedgelen(<feature>)` | sum of all edges lengths |
 | `circdiameter(<edge selection>)` | diameter of a circular edge |
 | `cyldiameter(<face selection>)` | diameter of a cylindrical face |
