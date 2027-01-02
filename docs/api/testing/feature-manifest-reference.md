@@ -38,7 +38,33 @@ One directive per line. `#` followed by a space starts a comment. Tokens with sp
 | `check script=<file> [scope=case\|eval]` | extra check: `bash <file> <workdir> "<assignments>"`; 0 = ok, 77 = skip. `scope=case` (default) runs after the case setup tests, `scope=eval` after the full runs (smoke, eval, reference) |
 | `smoke <path=value>...` | overrides for the smoke and eval runs, to keep them short (derived manifests override inherited lines per path) |
 | `reference "<name>" [base=<file>.ist] [<path=value>...]` | validated configuration for a reference test; without `base`, the manifest's base is used. Analysis manifests only |
-| `expect "<reference>" <result path> <value> [tol=<rel>] [abs=<abs>]` | expected scalar result (path as in the result set, e.g. `forcesAllObjects/cr`); passes if within one of the tolerances. Each reference needs at least one |
+| `expect "<reference>" <result path> <value> [tol=<rel>] [abs=<abs>]` | expected scalar result (path as in the result set, e.g. `forcesAllObjects/cr`); passes if within one of the tolerances. Each reference needs at least one `expect` line (of either form) |
+| `expect "<reference>" results=<file>.isr [tol=<rel>] [abs=<abs>]` | stored reference result set, usually a subset of the results (see [Reference Result Sets](#reference-result-sets)); every element in it is compared with the element of the same path in the results of the run. The tolerances are the default for all its elements |
+| `tolerance "<reference>" <result path> [tol=<rel>] [abs=<abs>]` | tolerance of the elements at and below a path of the reference result sets of a reference (the longest matching path wins), e.g. a looser one for a curve: `tolerance "sphere drag" forces/cd_history tol=0.05` |
+
+## Reference Result Sets
+
+A reference result set is an `.isr` file next to the manifest, by convention `<Name>.references/<reference>.isr` (the parameter set of the reference can be put there, too). It contains only the result elements that are compared. Elements of the run that are not in it are ignored. Comparison rules per element type:
+
+| Element | Comparison |
+|---|---|
+| scalar | value; relative tolerance refers to the reference value |
+| vector | each component; relative tolerance refers to the magnitude of the reference vector |
+| table | the columns of the reference (by heading) and its rows (by row label, or by index, when the reference has no row labels: then the row counts must agree); relative tolerance refers to the largest magnitude of the reference column |
+| attribute table | the attributes of the reference (by name): numbers within the tolerance, texts exactly |
+| chart, polar chart | the curves of the reference, matched by their plain text label (unlabelled curves by position). The curve of the run is interpolated linearly at the x values of the reference, which have to lie within its x range; the largest deviation is compared, the relative tolerance refers to the y range of the reference curve. If x of the run is not monotonic, the curves are compared point by point and need the same number of points |
+| section | the children of the reference, recursively |
+| comment, image, file, video | presence only |
+
+A missing element, a missing curve, column or attribute, or an element of another type fails the test. The reference test prints one line per compared value.
+
+Create and edit the reference result sets with the result set editor:
+
+* from the results of a run: *Results → Edit copy as reference result set...* in the workbench or in `isResultTool`, or `isResultTool -e results.isr` (e.g. the `results.isr` in the work directory of a reference test; the configurations panel of `isAnalysisFeatureManifest gui` opens it in `isResultTool`). Check the elements to keep and use *Keep only checked*. The input parameters are not taken over.
+* from scratch: `isResultTool --new <file>.isr` or *Results → New result set...*; in the manifest editor, the context menu of an `expect ... results=` line opens or creates the file.
+* values of scalars, vectors, tables and attribute tables are changed with *Edit value...* (tables as tab-separated text, e.g. pasted from a spreadsheet). *Add* inserts sections, scalars, vectors, tables, attribute tables, and curves from CSV/ASCII data files (e.g. measurements), either into the selected chart or into a new one. Curves are compared by label: give the imported curve the label of the curve of the run.
+
+`isResultTool <results.isr> --compareWith <reference>.isr --tol <rel> [--abs <abs>] [--tolerance <path>:<rel>[:<abs>]]` compares an existing result set without running the analysis (exit code 1 on deviations).
 
 ## Feature Values
 
@@ -139,7 +165,7 @@ The test `analysis_manifest_gui` (created when the add-on insight-dummies is con
 ## Notes
 
 * OpenFOAM analyses that override `operator()` and ignore `run/preprocessonly` (e.g. "Parallel Efficiency") run completely in the configuration tests, so their base parameter set must keep them tiny.
-* `run/limitTimeSteps` (expert parameter of all OpenFOAM analyses) sets `endTime` to `startTime + n·deltaT` and makes the solver write the last time step. Analyses with their own solver loop may ignore it.
+* `run/limitTimeSteps` (expert parameter of all OpenFOAM analyses) sets `endTime` to `startTime + n·deltaT` and makes the solver write the last time step. With an adjustable time step (`adjustTimeStep` in the controlDict), where `deltaT` is only the initial step, it sets `stopAt nextWrite` with a write every n time steps instead. Analyses with their own solver loop may ignore it.
 * OpenMPI binds the processes of concurrent tests to the same cores. The tests therefore pass `INSIGHT_TEST_MPIRUN_ARGS` (default `--bind-to none`) via `INSIGHT_ADDITIONAL_MPIRUN_ARGS`, and a configuration with `run/np=N` reserves N ctest processors.
 
 ## ctest Labels and Test Names

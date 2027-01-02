@@ -15,9 +15,11 @@ Two opt-in kinds of full runs come from the same `.configs` file:
     * fragments (see below): one full run per value the fragment adds.
 
     `evlNN` configurations vary the `scope=eval` features pairwise. They copy the case of `smk01` (ctest fixture) and run the analysis with `run/evaluateonly`, so the solver doesn't run again. Analyses without `run/evaluateonly` are run completely.
-* **reference tests** (`-DINSIGHT_TEST_ANALYSIS_REFERENCE=ON`, label `analysis-reference`): validated configurations (`reference`) with their own parameter set. They run completely and compare scalar results with the `expect` lines. A table of expected and actual values is printed.
+* **reference tests** (`-DINSIGHT_TEST_ANALYSIS_REFERENCE=ON`, label `analysis-reference`): validated configurations (`reference`) with their own parameter set. They run completely and compare scalar results with the `expect` lines and the elements of stored reference result sets (`expect ... results=<file>.isr`: scalars, vectors, tables and chart curves within tolerances, see [Reference Result Sets](feature-manifest-reference.md#reference-result-sets)). A table of expected and actual values is printed.
 
 Each full run saves `results.isr` in its work directory and, if `pdflatex` is available, generates `report.pdf` (`INSIGHT_TEST_SKIP_REPORT=1` skips it). A full run fails if the analysis throws, returns an empty result set, or the report generation fails. The timeouts are set by the CMake variables `INSIGHT_TEST_ANALYSIS_SMOKE_TIMEOUT` and `INSIGHT_TEST_ANALYSIS_REFERENCE_TIMEOUT`.
+
+Parameter studies (`OpenFOAMParameterStudy`, e.g. "Airfoil 2D Polar") get their own manifest with a base parameter set that contains a small range (two values). The setup tests set up all subcases with `run/preprocessonly`; there is no single case in the work directory, so the single-step solver check is skipped, and the combined evaluation of the study is skipped as well. The smoke runs execute the complete study including the combined evaluation. The features of the single case are covered by the manifest of the base analysis, so the study manifest only needs representatives.
 
 The sources of the tool and of the test generation are in `test/analyses/`.
 
@@ -34,8 +36,14 @@ insight_register_analysis_manifests(<module> test/features [REQUIRES_MODULES <m>
 | Module | Manifest directory | Contents |
 |---|---|---|
 | `toolkit` | `src/toolkit/openfoam/test/features` | abstract manifest `OpenFOAMAnalysis`, inherited by all OpenFOAM analyses |
-| `genericmodules` | `src/modules/generic/test/features` | "Numerical Wind Tunnel", "Internal Pressure Loss" |
-| `testcases` | `src/modules/testcases/test/features` | "Parallel Efficiency" |
+| `genericmodules` | `src/modules/generic/test/features` | "Numerical Wind Tunnel", "Internal Pressure Loss"; abstract manifest `NumericalWindTunnelBase` (all features of "Numerical Wind Tunnel", also inherited by "Simplified Ship Analysis") |
+| `testcases` | `src/modules/testcases/test/features` | all analyses of the module: "Airfoil 2D", "Airfoil 2D Polar", "Channel Flow Test Case (Axial Cyclic)", "Flat Plate Boundary Layer Test Case", "Parallel Efficiency", "Parallel Efficiency vs. Cell Count", "Pipe Flow Test Case (Axial Cyclic)" |
+| `brake` | `src/addons/insight-brake/test/features` | add-on insight-brake: "Brake Disk Temperature Analysis" |
+| `gas_dispersion` | `src/addons/insight-gas_dispersion/test/features` | add-on insight-gas_dispersion: "Gas Dispersion" |
+| `electricmotor` | `src/addons/insight-electricmotor/test/features` | add-on insight-electricmotor: "Brushless PM Motor" (12 slot / 10 pole test motor from `makegeometry.py`); reference tests with three published motors (`refcase_*`, reference result sets from `makereferences.py`) |
+| `electronicscooling` | `src/addons/insight-electronicscooling/test/features` | add-on insight-electronicscooling: "Electronics Cooling" (housing with vents, main board with four components, vertical daughter board; geometry from `geometry/electronicscooling_testgeometry.iscad`) |
+| `simpleship` | `src/addons/insight-simpleship/test/features` | add-on insight-simpleship: "Simplified Ship Analysis" (inherits `NumericalWindTunnelBase`), "Simplified Ship Yaw Characteristic Map" |
+| `propeller` | `src/addons/insight-propeller/test/features` | add-on insight-propeller: all analyses. Abstract manifest `PropellerAnalysis` (blade mesh and rotor features), inherited by "FreeProp", "Pump", "DuctedPropeller", "DuctedRotorStatorPropulsor" (`requires` foam-extend: mixing plane) and their characteristic maps; "DuctAnalysis"; the propeller design, propulsion, pump/tunnel thruster performance and reverse engineering analyses (no OpenFOAM) |
 | `dummies` | `src/addons/insight-dummies/test/features` | add-on example: "Dummy Analysis" and a fragment for "Numerical Wind Tunnel" |
 | `fmu` | `src/addons/insight-fmu/test/features` | add-on insight-fmu |
 
@@ -212,6 +220,8 @@ What was changed compared to the skeleton:
 * The `eval/...` features only affect the evaluation: `scope=eval` takes them out of the setup tests and into the `evlNN` tests.
 * The longitudinal symmetry plane, the side boundary conditions and the vertical placement act on the same patches, so all their combinations are covered (`interact`), not only the pairs.
 * `base` refers to the base parameter set from step 4.
+
+In the source tree, all lines except `analysis`, `library`, `base` and the reference are in the abstract manifest `NumericalWindTunnelBase` (`NumericalWindTunnelBase.features`), which "Numerical Wind Tunnel" inherits. "Simplified Ship Analysis" (add-on insight-simpleship) derives from the wind tunnel in C++ and inherits the same abstract manifest with its own base parameter set (a box hull). Move the features into an abstract manifest like this, as soon as a second analysis shares them.
 
 If the analysis checks its invalid combinations as constraints of the supplemented input data (see "Constraints of the Input Data"), there is nothing to curate: `configs` learns them (see "Invalid Combinations: Learned Constraints" below). Otherwise, if a combination of values is invalid, add an `exclude` rule, e.g. `exclude mesh/longitudinalSymmetry=true operation/boundaryConditions/sides=sideOutlet reason="..."`. The generator never combines these values, and one negative test (`negNN`) checks that the analysis rejects the combination with an error. A configuration that broke once can be pinned with `regression "<name>" <path=value>...`.
 

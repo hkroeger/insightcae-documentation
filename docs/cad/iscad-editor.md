@@ -68,6 +68,17 @@ The context menu provides these functions:
 
 -   "Export\...": Export the feature geometry to a file (BREP, STP, IGES, STL)
 
+-   "Move/rotate\...": moves a named feature interactively. A triad appears at the centre of the feature's bounding box:
+    drag an arrow to translate along its axis, drag a circle to rotate about the circle's axis.
+    The feature follows the drag as a preview.
+    The rotation angle of a drag snaps to multiples of 15° and 22.5° (i.e. 15, 22.5, 30, 45, 60, 67.5, 90, ... deg) within ±2°; the current angle is shown in the status line.
+    Hold Shift while dragging for free rotation.
+    Press Enter to accept, or Esc / right mouse button to cancel.
+    On acceptance, the feature definition in the script is wrapped into `Transform(<expression>, <translation>, <rotation>)`,
+    e.g. `b: Transform(Box(O, EX, EY, EZ), [1, 0, 0], [0, 0, 1]*30*deg);`.
+    If the definition already is such a `Transform(...)` call without scaling, its translation and rotation are updated instead of adding another one.
+    This is only possible for features, which are defined in the edited script itself (not in included files or submodels).
+
 ### Picking Vertices, Edges, Faces and Solids
 
 With "Selection → Select vertices/edges/faces/solids", entities of one feature are picked with the left mouse button. The right mouse button finishes the selection and opens a list of selection expressions, which select exactly the picked entities. Each expression has been parsed and checked against the current model.

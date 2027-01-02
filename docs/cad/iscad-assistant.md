@@ -222,9 +222,12 @@ iscad-assistant-eval --provider openai --base-url http://localhost:11434/v1 \
 | `--show-examples` | print the examples selected for each task and exit |
 | `--check-examples` | build all scripts of the example library and print their components and exit |
 | `--build-timeout <s>` | maximum time of a single model build or inspection (default 120 s); degenerate geometry can make the geometry kernel hang |
+| `--view-model` | offer the `view_model` tool (off-screen renders of the model) also with `--tools basic`; only for models with image input. Without this option, `view_model` is disabled in the evaluation |
+| `--no-judge` | skip the `visual_similarity` checks |
+| `--judge-provider`, `--judge-model`, `--judge-base-url`, `--judge-api-key`, `--judge-extra-request` | judge model for the `visual_similarity` checks. Without these options, the model under test judges its own result. If only some of them are given, the others are taken from the model under test |
+| `--judge-solutions` | calibrate the judge: judge the reference solutions and, as a negative control, boxes of their size, print the scores and exit (with `--repeat n`, n times) |
+| `--renders <dir>` | directory for the renders of the `visual_similarity` checks (default `<prefix>-renders`) |
 | `--out <prefix>` | output file names |
-
-The images of the 3D view are not available without the graphical editor; the `view_model` tool is therefore always disabled in the evaluation.
 
 Each run writes two reports: `<prefix>.md` with the pass rate per task category and a table of all tasks (steps, tool calls, tokens, largest input of a single step, cost, time, failed checks and context window warnings), and `<prefix>.json` with all results including the complete conversations and final scripts. The conversations show, where a model fails, e.g. because of wrong ISCAD syntax or because it loses track of the task.
 
@@ -257,7 +260,7 @@ The supplied tasks cover the categories *create* (new models), *modify* (changes
 | `start_builds` | `false` for tasks, whose initial script is broken on purpose |
 | `solution`, `solution_answer` | reference solution (script and answer), used by `--validate` |
 | `max_steps` | step limit for this task |
-| `checks` | list of checks, all must pass |
+| `checks` | list of checks, all must pass (except the informational `visual_similarity`) |
 
 | Check | Parameters | Passes, if |
 |---|---|---|
@@ -270,6 +273,7 @@ The supplied tasks cover the categories *create* (new models), *modify* (changes
 | `script_unchanged` | | the script was not modified |
 | `script_match_count` | `regex`, `min`, `max` | the number of matches of the regular expression is in range (e.g. number of numeric parameters) |
 | `parameter_variation` | `parameter`, `factor` (default 1.2), `feature`, `largest_dim_rate` (`[min, max]`), `allow_proportional` (default true) | the definition `parameter = <number>;` is scaled, the model still builds and the change of the largest dimension of the feature per change of the parameter is in range (or, with `allow_proportional`, the whole feature scales with the parameter); the script is restored afterwards |
+| `visual_similarity` | `feature`, `views` (default `["iso"]`), `object` (short description of the depicted object) | informational, it does not affect the pass/fail result: the feature is rendered off-screen from the views, and a judge model compares the renders with the task's `images`. It rates the overall shape, the proportions and the presence and arrangement of the characteristic features with a score from 0 to 10, and ignores absolute size, colours, text and small details. If the final script does not build, the score is 0. If the judge fails, there is no score. The report shows the scores per task and their mean |
 | `answer_number` | `value` | the final answer contains the number |
 | `answer_contains` | `text` | the final answer contains the text (case insensitive) |
 
